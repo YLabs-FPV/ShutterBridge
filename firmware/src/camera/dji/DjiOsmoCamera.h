@@ -80,6 +80,7 @@ class DjiOsmoCamera : public Camera {
     BootWake                  wake_;
     volatile bool             waking_          = false;  // this link was opened to wake the camera
     bool                      wakeAccepted_    = false;
+    volatile uint32_t         readySinceMs_    = 0;  // in a shooting mode since; 0 = not ready
     uint32_t                  lastKeepAliveMs_ = 0;
     static constexpr uint32_t kBackoffMinMs    = 3000;
     static constexpr uint32_t kBackoffMaxMs    = 30000;

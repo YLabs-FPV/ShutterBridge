@@ -30,6 +30,10 @@ namespace {
     const uint8_t     SESSION_OPEN[]      = {0x04, 0x00};
     const uint8_t     SESSION_KEEPALIVE[] = {0x01, 0x01};
 
+    // A just-woken camera reports a shooting mode before it can record cleanly; recording right
+    // away can leave a broken file
+    constexpr uint32_t kWakeRecordSettleMs = 1000;
+
     inline uint16_t le16(const uint8_t* p) {
         return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
     }
@@ -152,6 +156,7 @@ bool DjiOsmoCamera::connect() {
     status_.connected = true;
     connectedAtMs_    = millis();
     wakeAccepted_     = false;
+    readySinceMs_     = 0;
     Serial.println("[dji] connected - sending identify");
     doHandshake();
     return true;
@@ -215,6 +220,9 @@ void DjiOsmoCamera::updateBootWake(uint32_t now) {
     }
     const bool fresh = status_.lastUpdateMs != 0 && now - status_.lastUpdateMs < 1500;
     if (connected_ && status_.ready && fresh && (!waking_ || wakeAccepted_)) {
+        const uint32_t since = readySinceMs_;
+        if (wakeRecord_ && (since == 0 || now - since < kWakeRecordSettleMs))
+            return;  // keep the wake window open until the camera has settled
         wake_.finish();
         Serial.printf("[dji] camera up %lu ms after wake\n", (unsigned long)wake_.ageMs());
         if (wakeRecord_) {
@@ -362,7 +370,11 @@ void DjiOsmoCamera::handleFrame(const duml::Frame& f) {
                           workMode > 1 ? " (not shooting)" : "");
             lastWorkMode_ = workMode;
         }
-        status_.ready        = (workMode <= 1);  // only photo/video are awake shooting states
+        status_.ready = (workMode <= 1);  // only photo/video are awake shooting states
+        if (!status_.ready)
+            readySinceMs_ = 0;
+        else if (readySinceMs_ == 0)
+            readySinceMs_ = millis() | 1;  // never 0
         status_.mode         = (workMode == 0)   ? CamMode::Photo
                                : (workMode == 1) ? CamMode::Video
                                                  : CamMode::Unknown;
