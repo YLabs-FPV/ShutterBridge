@@ -831,3 +831,210 @@ details.adv summary {
   width: 0;
   background: var(--accent);
 }
+
+/* ===== v0.3.2 look (mockup v6) ===== */
+body {
+  font: 14px/1.4 system-ui, sans-serif;
+}
+header {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs {
+  background: none;
+  border: 0;
+  padding: 0;
+  gap: 6px;
+  margin: 10px 0;
+}
+.tab {
+  flex: 0 0 auto;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  color: var(--muted);
+}
+.tab.active {
+  border-color: var(--accent);
+  color: var(--txt);
+  background: none;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.card h2 {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 15px;
+  color: var(--txt);
+  margin: 0 0 10px;
+}
+.stat {
+  background: var(--bg);
+}
+.pill {
+  font-size: 12px;
+  padding: 2px 9px;
+}
+.pill.ok b {
+  color: var(--ok);
+}
+.new {
+  color: var(--accent);
+  font-size: 11px;
+  margin-left: 6px;
+  font-weight: 600;
+}
+.recdot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--rec);
+  margin-right: 5px;
+}
+/* channels */
+.ch,
+.mode {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  background: none;
+}
+.ch.isnew {
+  border-color: var(--accent);
+}
+.chhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.chhead .name {
+  flex: 1;
+  font-weight: 600;
+  min-width: 140px;
+}
+.chhead select {
+  width: auto;
+  min-width: 110px;
+}
+select.full {
+  margin-top: 8px;
+}
+.row2 {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.row2 input {
+  max-width: 110px;
+}
+.posgrid {
+  grid-template-columns: 90px 1fr;
+}
+.zones .z.hit {
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  color: var(--ok);
+}
+.chips .arrow {
+  color: var(--muted);
+  font-size: 12px;
+}
+.chips .chip.on {
+  color: var(--ok);
+  background: none;
+}
+/* preset rows */
+.prow {
+  background: var(--card);
+  border-radius: 8px;
+}
+.sck {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sck input {
+  width: auto;
+  margin: 0;
+}
+.prow.isstart .sck {
+  color: var(--ok);
+}
+.startbox {
+  border: 2px dashed var(--line);
+  min-height: 64px;
+  flex-wrap: wrap;
+  padding: 14px;
+  margin-top: 14px;
+}
+.startbox.filled {
+  border-style: solid;
+  border-color: var(--ok);
+}
+.startbox.over {
+  border-color: var(--ok);
+}
+.startbox .empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+.startbox .spill {
+  background: none;
+  border: 1px solid var(--ok);
+  color: var(--ok);
+  font-weight: 600;
+  padding: 4px 12px;
+}
+.sw {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  color: var(--txt);
+}
+.sw input {
+  width: auto;
+}
+.osdprev {
+  background: #000;
+  border-radius: 10px;
+  height: 150px;
+  position: relative;
+  font: 600 13px monospace;
+  color: #fff;
+  margin-top: 10px;
+  overflow: hidden;
+}
+.osdprev span {
+  position: absolute;
+  text-shadow: 0 0 3px #000;
+}
+.prow {
+  flex-wrap: wrap;
+}
+.prow input.pn {
+  flex: 1 1 110px;
+  min-width: 90px;
+}
+.prow input.pi {
+  flex: 1 1 120px;
+  min-width: 115px;
+}
+#shutterslot .mode {
+  border: 0;
+  padding: 0;
+  margin: 6px 0;
+}

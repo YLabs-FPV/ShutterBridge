@@ -56,6 +56,7 @@ function startAuto(i) {
 }
 
 let cfg = null;
+let RENDERED = [];
 let chVals = [];
 let boundMac = "";
 let boundType = 0;
@@ -132,28 +133,30 @@ async function loadConfig() {
      <p class="hint">Momentary toggles photo/video each flick. 2-position sets
        Photo in range, Video out. Action and GoPro only.</p>`;
 
-  $("modes").innerHTML = cfg.modes
-    .map(
-      (m, i) =>
-        `<div class="mode" id="mode${i}">
-         <div class="mode-head">
-           <span class="mode-name">${m.name}</span>
-           <select id="m${i}aux">${auxOptions(m.aux)}</select>
-         </div>
-         <div class="sl" id="sl${i}">
-           <div class="sl-track"></div>
-           <div class="sl-range"></div>
-           <div class="sl-thumb" data-h="min"></div>
-           <div class="sl-thumb" data-h="max"></div>
-           <div class="sl-marker"></div>
-         </div>
-         <div class="sl-pips">${PIPS.map((p) => `<span style="left:${pct(p)}%">${p}</span>`).join("")}</div>
-         <div class="mode-vals">Range <b id="m${i}min">${m.min}</b> to <b id="m${i}max">${m.max}</b> us</div>
-         ${shutterExtra(m.name)}${modeExtra(m.name)}
-       </div>`,
-    )
-    .join("");
-  cfg.modes.forEach((_, i) => wireSlider(i));
+  const modeHtml = (m, i) =>
+    `<div class="ch mode" id="mode${i}">
+       <div class="chhead"${i === 0 ? ' hidden' : ""}>
+         <span class="name">${m.name === "Camera Mode" ? "Camera mode" : m.name}</span>
+         <select id="m${i}aux">${auxOptions(m.aux)}</select>
+       </div>
+       ${i === 0 ? `<div class="mode-vals">Record while the channel is in the range</div>` : ""}
+       <div class="sl" id="sl${i}">
+         <div class="sl-track"></div>
+         <div class="sl-range"></div>
+         <div class="sl-thumb" data-h="min"></div>
+         <div class="sl-thumb" data-h="max"></div>
+         <div class="sl-marker"></div>
+       </div>
+       <div class="sl-pips">${PIPS.map((p) => `<span style="left:${pct(p)}%">${p}</span>`).join("")}</div>
+       <div class="mode-vals">Range <b id="m${i}min">${m.min}</b> to <b id="m${i}max">${m.max}</b> us</div>
+       ${shutterExtra(m.name)}${modeExtra(m.name)}
+     </div>`;
+  // v0.3.2 layout (mockup v6): Shutter lives in the Recording channel, Camera mode is its own
+  // channel; the GoPro preset-group channels are no longer shown (their saved values are kept)
+  RENDERED = [0, 1];
+  $("shutterslot").innerHTML = modeHtml(cfg.modes[0], 0);
+  $("modes").innerHTML = modeHtml(cfg.modes[1], 1);
+  RENDERED.forEach((i) => wireSlider(i));
 
   $("ssid").value = cfg.ssid;
   $("pass").value = cfg.pass;
@@ -171,10 +174,21 @@ async function loadConfig() {
   }
   renderUartPins();
   $("tz").value = (+cfg.tz || 0) / 60;
-  $("op").value = +cfg.op || 0;
+  // Recording source: ARM (record on arm), Off, or AUX n (= the Shutter channel)
+  let ro = '<option value="arm">ARM (record while armed)</option><option value="0">Off</option>';
+  for (let a = 1; a <= 14; a++) ro += `<option value="${a}">AUX ${a}</option>`;
+  $("rsrc").innerHTML = ro;
+  $("rsrc").value = +cfg.op === 1 ? "arm" : String(cfg.modes[0].aux || 0);
+  $("rsrc").addEventListener("change", () => {
+    const v = $("rsrc").value;
+    if (v !== "arm") {
+      $("m0aux").value = v;
+      $("m0aux").dispatchEvent(new Event("change"));
+    }
+    applyOpMode();
+  });
   $("rdly").value = +cfg.rdly || 0;
   $("sdly").value = +cfg.sdly || 0;
-  $("op").addEventListener("change", applyOpMode);
   loadPresetConfig();
   renderBound();
   applyOpMode();
@@ -273,6 +287,7 @@ function renderPresets() {
       `<span class="grip" title="Drag">⠿</span><span class="num">${i + 1}</span>` +
       `<input class="pn" maxlength="15" value="${esc(p.n)}" aria-label="Name">` +
       `<input class="pi" value="${hex(p.id)}" title="${p.id}" aria-label="Preset ID">` +
+      `<label class="sck"><input type="checkbox"${p === pStart ? " checked" : ""}>startup</label>` +
       `<button type="button" class="tst">Test</button>` +
       `<button type="button" class="del" aria-label="Delete">✕</button>`;
     li.querySelector(".pn").addEventListener("input", (e) => {
@@ -285,6 +300,11 @@ function renderPresets() {
       else p.id = n;
       e.target.value = hex(p.id);
       e.target.title = p.id;
+    });
+    li.querySelector(".sck input").addEventListener("change", (e) => {
+      pStart = e.target.checked ? p : null;
+      setDirty(true);
+      renderPresets();
     });
     li.querySelector(".tst").addEventListener("click", () => {
       if (dirty) toast("Save first, then test", true);
@@ -306,6 +326,7 @@ function renderPresets() {
 
   // Startup box
   const sb = $("startbox");
+  sb.classList.toggle("filled", !!pStart);
   if (pStart) {
     sb.innerHTML = `<span class="lbl">Startup preset</span><span class="spill">${esc(pStart.n)}</span><button type="button" id="pclr">✕ Clear</button>`;
     $("pclr").addEventListener("click", () => {
@@ -314,7 +335,7 @@ function renderPresets() {
       renderPresets();
     });
   } else {
-    sb.innerHTML = `<span class="lbl">Startup preset</span><span>Drag a preset here (⠿). Empty = keep what the camera had</span>`;
+    sb.innerHTML = `<span class="lbl">Startup preset</span><span class="empty">Drag a preset here (⠿) or tick "startup". Empty = keep what the camera had</span>`;
   }
 
   // Preset switch: step / fixed
@@ -351,12 +372,14 @@ function renderPresets() {
 // Views that follow names and the active preset (no input fields rebuilt)
 function renderPresetViews() {
   const act = pActive >= 0 && P[pActive] ? P[pActive].n : "";
-  $("actp").textContent = "Preset: " + (act || "-");
+  $("actpn").textContent = act || "-";
   $("pschips").innerHTML = P.length
-    ? P.map(
+    ? '<span class="arrow">◀</span>' +
+      P.map(
         (p, i) =>
           `<span class="chip${i === pActive ? " on" : ""}">${esc(p.n)}</span>`,
-      ).join("")
+      ).join("") +
+      '<span class="arrow">▶</span>' 
     : '<span class="hint">No presets yet - add them in the Presets card below</span>';
   const bt = $("pbtns");
   bt.innerHTML = "";
@@ -379,7 +402,7 @@ function renderPresetViews() {
 function psZoneNames() {
   const fixed = +$("psm").value === 1;
   if (fixed && +$("psp").value === 6) return ["1", "2", "3", "4", "5", "6"];
-  return ["LOW", "CENTER", "HIGH"];
+  return ["LOW ◀", "CENTER", "HIGH ▶"];
 }
 function psZoneOf(v) {
   const six = +$("psm").value === 1 && +$("psp").value === 6;
@@ -521,11 +544,14 @@ function uartPin(id, def) {
 }
 
 function applyOpMode() {
-  const rec = +$("op").value === 1;
-  $("funccard").classList.toggle("disabled", rec);
-  $("ophint").textContent = rec
-    ? "Recording starts on arm and stops on disarm, using the delays above. AUX switches below are ignored; the Controls card still works for manual testing"
-    : "Camera actions are mapped to the AUX switches below";
+  const v = $("rsrc").value;
+  $("rauxbox").hidden = v === "arm" || v === "0";
+  $("ophint").textContent =
+    v === "arm"
+      ? "Recording starts on arm and stops on disarm, after the delays. The other channels keep working."
+      : v === "0"
+        ? "No recording channel. Use the Controls on the Camera tab."
+        : "Records while the channel is in the range. In photo mode one flick takes a photo.";
 }
 
 function renderBound() {
@@ -546,7 +572,7 @@ function renderBound() {
   // Channels: hide functions the bound camera can't do.
   if (cfg)
     cfg.modes.forEach((m, i) => {
-      if (m.name.startsWith("Preset"))
+      if (m.name.startsWith("Preset") && $("mode" + i))
         $("mode" + i).hidden = boundType !== GOPRO_TYPE;
     });
 }
@@ -642,12 +668,13 @@ function collectConfig() {
   const b = new URLSearchParams();
   for (let i = 0; i < 4; i++) b.set("s" + i, $("s" + i).value);
   cfg.modes.forEach((m, i) => {
-    b.set("m" + i + "aux", $("m" + i + "aux").value);
+    const sel = $("m" + i + "aux");
+    b.set("m" + i + "aux", sel && sel.value !== "auto" ? sel.value : m.aux);
     b.set("m" + i + "min", m.min);
     b.set("m" + i + "max", m.max);
   });
   b.set("ctype", boundType);
-  b.set("op", $("op").value);
+  b.set("op", $("rsrc").value === "arm" ? 1 : 0);
   if ($("svm")) b.set("svm", $("svm").value);
   if ($("msm")) b.set("msm", $("msm").value);
   b.set("rdly", $("rdly").value || 0);
@@ -937,8 +964,19 @@ async function tick() {
       }
       updateZones();
     }
+    if (cfg) {
+      // Header pills + OSD preview
+      const hc = $("hconn");
+      hc.textContent = $("conn").textContent;
+      hc.className = $("conn").className;
+      const rp = $("recpill");
+      rp.innerHTML = s.recording ? '<span class="recdot"></span>Recording' : "Not recording";
+      rp.className = "pill" + (s.recording ? " bad" : "");
+      lastStatus = s;
+      renderOsdPreview();
+    }
     if (cfg)
-      cfg.modes.forEach((_, i) => {
+      RENDERED.forEach((i) => {
         const aux = +$("m" + i + "aux").value;
         const mk = $("sl" + i).querySelector(".sl-marker");
         const v = aux > 0 ? chVals[4 + aux - 1] : 0;
@@ -1028,3 +1066,49 @@ async function pollStatus() {
     setTimeout(pollStatus, Math.max(0, 500 - (Date.now() - started)));
 }
 pollStatus();
+
+// ---- OSD preview (OSD tab): the 4 Custom Msg slots in the corners, flash in the middle ----
+let lastStatus = null;
+function osdText(k, st) {
+  if (!st || !st.online) return k === 1 ? "CAM OFF" : "";
+  switch (k) {
+    case 1:
+      return st.recording ? "REC " + fmt(st.elapsed) : "NOT REC";
+    case 2:
+      return "CAM " + st.batt + "%";
+    case 3:
+      return (st.mode || "").toUpperCase();
+    case 4:
+      return Math.round(st.sd / 1024) + "G";
+    case 5:
+      return fmtLeft(st.left).toUpperCase();
+    case 6:
+      return st.res || "";
+    case 7:
+      return st.fps ? st.fps + "FPS" : "";
+    case 8:
+      return pActive >= 0 && P[pActive] ? P[pActive].n.toUpperCase() : "";
+    default:
+      return "";
+  }
+}
+function renderOsdPreview() {
+  const el = $("osdprev");
+  if (!el || $("tab-osd").hidden) return;
+  const pos = [
+    "top:10px;left:12px",
+    "top:10px;right:12px",
+    "bottom:10px;left:12px",
+    "bottom:10px;right:12px",
+  ];
+  let h = "";
+  for (let i = 0; i < 4; i++) {
+    const sel = $("s" + i);
+    const t = sel ? osdText(+sel.value, lastStatus) : "";
+    if (t) h += `<span style="${pos[i]}">${esc(t)}</span>`;
+  }
+  el.innerHTML = h;
+}
+document.addEventListener("change", (e) => {
+  if (e.target && /^s[0-3]$/.test(e.target.id)) renderOsdPreview();
+});

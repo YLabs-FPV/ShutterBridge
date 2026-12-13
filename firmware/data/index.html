@@ -12,7 +12,9 @@
       <header>
         <h1>ShutterBridge</h1>
         <span id="ver" class="pill">v-</span>
-        <span id="actp" class="pill" hidden></span>
+        <span id="hconn" class="pill">connecting</span>
+        <span id="actp" class="pill ok" hidden>Active preset: <b id="actpn">-</b></span>
+        <span id="recpill" class="pill">Not recording</span>
       </header>
 
       <nav class="tabs" id="tabs">
@@ -25,6 +27,7 @@
       <!-- ===== Camera ===== -->
       <section class="panel" id="tab-camera">
         <div class="card">
+          <h2>Status</h2>
           <div class="rec" id="rec"><span class="dot"></span>REC</div>
           <div class="live">
             <div class="stat">
@@ -107,9 +110,11 @@
               <div class="ctl btns" id="pbtns"></div>
             </div>
             <p class="hint">
-              Tap a preset to load it on the camera now. Edit the list under
-              Channels &gt; Presets.
+              Tap a preset to load it on the camera now (same list as Channels
+              &gt; Presets).
             </p>
+            <details class="adv">
+              <summary>Advanced: preset group / load preset by ID</summary>
             <div class="row">
               <label>Preset group</label>
               <div class="ctl btns">
@@ -124,8 +129,6 @@
                 </button>
               </div>
             </div>
-            <details class="adv">
-              <summary>Advanced: load preset by ID</summary>
               <div class="row">
                 <label>Preset by ID</label>
                 <div class="ctl split">
@@ -146,123 +149,77 @@
 
       <!-- ===== Channels ===== -->
       <section class="panel" id="tab-channels" hidden>
-        <div class="card">
-          <h2>Recording</h2>
-          <div class="row">
-            <label>Mode</label>
-            <div class="ctl">
-              <select id="op">
-                <option value="1">Record on arm</option>
-                <option value="0">Manual</option>
-              </select>
-            </div>
-          </div>
-          <div class="row">
-            <label>Record start delay</label>
-            <div class="ctl unit">
-              <input
-                id="rdly"
-                type="number"
-                inputmode="numeric"
-                min="0"
-                max="60000"
-                step="100"
-              />
-              <span>ms</span>
-            </div>
-          </div>
-          <div class="row">
-            <label>Record stop delay</label>
-            <div class="ctl unit">
-              <input
-                id="sdly"
-                type="number"
-                inputmode="numeric"
-                min="0"
-                max="60000"
-                step="100"
-              />
-              <span>ms</span>
-            </div>
-          </div>
-          <p class="hint" id="ophint"></p>
-        </div>
         <div class="card" id="funccard">
           <h2>Channels</h2>
           <p class="hint">
-            Pick an AUX channel and drag its range. The function is active while
-            the channel sits inside the range. The green mark is the live value.
+            Every function is one channel. Pick the source per channel (AUX 1 to
+            AUX 14). The green mark is the live value.
           </p>
+
+          <div class="ch isnew" id="recch">
+            <div class="chhead">
+              <span class="name"><span class="recdot"></span>Recording</span>
+              <select id="rsrc"></select>
+            </div>
+            <div id="rauxbox" hidden>
+              <div id="shutterslot"></div>
+            </div>
+            <div class="mode-vals">Start delay / stop delay (ms)</div>
+            <div class="row2">
+              <input id="rdly" type="number" inputmode="numeric" min="0" max="60000" step="100" />
+              <input id="sdly" type="number" inputmode="numeric" min="0" max="60000" step="100" />
+            </div>
+            <p class="hint" id="ophint"></p>
+          </div>
+
           <div id="modes"></div>
-        </div>
-        <div class="card" id="pscard" hidden>
-          <h2>Preset switch</h2>
-          <p class="hint">
-            Switch GoPro presets from a switch on your radio. Step: each switch
-            position goes to the next or previous preset in the list below.
-            Fixed: each position loads one preset. Works in both recording
-            modes; ignored while the camera records.
-          </p>
-          <div class="row">
-            <label>Channel</label>
-            <div class="ctl"><select id="psa"></select></div>
-          </div>
-          <div class="row">
-            <label>Behaviour</label>
-            <div class="ctl">
-              <select id="psm">
-                <option value="0">Step (previous / next)</option>
-                <option value="1">Fixed (position = preset)</option>
-              </select>
+
+          <div class="ch isnew" id="pscard" hidden>
+            <div class="chhead">
+              <span class="name">Preset switch <span class="new">NEW</span></span>
+              <select id="psa"></select>
             </div>
-          </div>
-          <div id="psstep">
-            <div class="posgrid">
-              <span>Low</span><select id="pss0"></select>
-              <span>Center</span><select id="pss1"></select>
-              <span>High</span><select id="pss2"></select>
-            </div>
-            <div class="row">
-              <label>Wrap around</label>
-              <div class="ctl">
-                <label class="switch"
-                  ><input type="checkbox" id="psw" /><span class="track"></span
-                ></label>
+            <select id="psm" class="full">
+              <option value="0">Step (◀ previous / next ▶)</option>
+              <option value="1">Fixed (position = preset)</option>
+            </select>
+            <div id="psstep">
+              <div class="posgrid">
+                <span>Low</span><select id="pss0"></select>
+                <span>Center</span><select id="pss1"></select>
+                <span>High</span><select id="pss2"></select>
               </div>
+              <label class="sw"><input type="checkbox" id="psw" /> Wrap around (after the last preset back to the first)</label>
             </div>
-            <p class="hint">
-              After the last preset go back to the first (and the other way).
-            </p>
-          </div>
-          <div id="psfixed" hidden>
-            <div class="row">
-              <label>Switch type</label>
-              <div class="ctl">
+            <div id="psfixed" hidden>
+              <div class="posgrid">
+                <span>Switch type</span>
                 <select id="psp">
                   <option value="3">3-position</option>
                   <option value="6">6-position</option>
                 </select>
               </div>
+              <div class="posgrid" id="psfmap"></div>
             </div>
-            <div class="posgrid" id="psfmap"></div>
+            <div class="zones" id="pszones"></div>
+            <div class="chips" id="pschips"></div>
+            <p class="hint">Ignored while the camera records. Green chip = active preset.</p>
           </div>
-          <div class="zones" id="pszones"></div>
-          <div class="chips" id="pschips"></div>
-          <p class="hint">Green mark = live channel value. Green chip = active preset on the camera.</p>
         </div>
+
         <div class="card" id="plistcard" hidden>
           <h2>Presets</h2>
           <p class="hint">
-            Drag ⠿ up or down to change the order (= the order of the preset
-            switch). Drag ⠿ into the green box to make it the startup preset. ID
-            in hex (0x00190000) or decimal (1638400).
+            Drag ⠿ up/down to change the order (= order of the Preset switch).
+            Tick "startup" or drag ⠿ into the box below to make it the startup
+            preset. ID in hex (0x00190000) or decimal (1638400).
           </p>
           <ul class="plist" id="plist"></ul>
           <button type="button" id="padd">+ Add preset</button>
           <div class="startbox" id="startbox"></div>
           <p class="hint">
-            When the GoPro connects, ShutterBridge first loads the startup
-            preset. Empty = keep what the camera had.
+            When the GoPro powers on and connects, ShutterBridge first loads
+            this preset. Empty = keep whatever the camera had.
           </p>
         </div>
       </section>
@@ -276,19 +233,14 @@
             below.
           </p>
           <div id="osd"></div>
-          <div class="row">
-            <label>Preset flash</label>
-            <div class="ctl">
-              <label class="switch"
-                ><input type="checkbox" id="opf" /><span class="track"></span
-              ></label>
-            </div>
-          </div>
-          <p class="hint">
+          <label class="sw"><input type="checkbox" id="opf" /> Show the new preset name for 2 s after switching <span class="new">NEW</span></label>
+                    <p class="hint">
             Show the new preset name for 2 s after switching (GoPro). Uses the
             Mode slot, or another used slot, unless a slot already shows
             Preset name.
           </p>
+          <div class="osdprev" id="osdprev"></div>
+          <p class="hint">Preview with live camera values: rough idea of how it looks in your goggles.</p>
         </div>
       </section>
 
