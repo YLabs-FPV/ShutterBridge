@@ -33,6 +33,7 @@ namespace {
     constexpr uint8_t ST_SD_REMAIN    = 54;  // KB
     constexpr uint8_t ST_BATTERY_PCT  = 70;
     constexpr uint8_t ST_READY        = 82;  // booted and accepting commands
+    constexpr uint8_t ST_PRESET       = 97;  // active preset ID
 
     constexpr uint16_t GRP_VIDEO     = 1000;
     constexpr uint16_t GRP_PHOTO     = 1001;
@@ -454,9 +455,10 @@ bool GoProCamera::setDateTime(const WallClock& utc, int16_t tzOffsetMinutes) {
 }
 
 void GoProCamera::requestStatuses() {
-    const uint8_t tlv[] = {0x08,         QUERY_GET_STATUS_VAL, ST_BUSY,
+    const uint8_t tlv[] = {0x09,         QUERY_GET_STATUS_VAL, ST_BUSY,
                            ST_ENCODING,  ST_ENC_DURATION,      ST_REMAIN_VIDEO,
-                           ST_SD_REMAIN, ST_BATTERY_PCT,       ST_READY};
+                           ST_SD_REMAIN, ST_BATTERY_PCT,       ST_READY,
+                           ST_PRESET};
     writeQuery(tlv, sizeof(tlv));
 }
 
@@ -533,6 +535,12 @@ void GoProCamera::handleQueryResponse(const uint8_t* tlv, size_t len) {
                 case ST_READY:
                     if (vl >= 1)
                         systemReady_ = v[0] != 0;
+                    break;
+                case ST_PRESET:
+                    if (vl >= 1) {
+                        status_.presetId    = beU(v, vl > 4 ? 4 : vl);
+                        status_.presetKnown = true;
+                    }
                     break;
                 default:
                     break;

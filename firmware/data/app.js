@@ -7,6 +7,7 @@ const OSD_FIELDS = [
   "Time left",
   "Resolution",
   "FPS",
+  "Preset name",
 ];
 
 const CAM_TYPE_NAMES = ["DJI Osmo (Nano)", "DJI Action / 360", "GoPro"];
@@ -50,7 +51,7 @@ function startAuto(i) {
     $("m" + i + "aux").value = String(cfg.modes[i].aux);
     return;
   }
-  autoDetect = { i, base: chVals.slice() };
+  autoDetect = { i, sel: $("m" + i + "aux"), base: chVals.slice() };
   toast("Flip a switch to assign");
 }
 
@@ -174,10 +175,331 @@ async function loadConfig() {
   $("rdly").value = +cfg.rdly || 0;
   $("sdly").value = +cfg.sdly || 0;
   $("op").addEventListener("change", applyOpMode);
+  loadPresetConfig();
   renderBound();
   applyOpMode();
   setDirty(false);
   hideLoadingIfReady();
+}
+
+// ===== v0.3.2: presets + preset switch =====
+// P = preset list [{n, id}]; startup and fixed positions point at list entries (objects),
+// so reordering or deleting keeps them right. Converted to indices on save
+let P = [];
+let pStart = null;
+let pFixed = [null, null, null, null, null, null];
+let pActive = -1; // index of the camera's active preset (from /status.json)
+const STEP_OPTS = ["Nothing", "Next preset ▶", "◀ Previous preset"];
+const hex = (n) => "0x" + (n >>> 0).toString(16).toUpperCase().padStart(8, "0");
+const esc = (t) =>
+  String(t)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;");
+const parseId = (v) => {
+  v = String(v).trim();
+  const n = /^0x/i.test(v) ? parseInt(v, 16) : parseInt(v, 10);
+  return isNaN(n) || n < 0 || n > 0xffffffff ? null : n;
+};
+
+function loadPresetConfig() {
+  P = (cfg.presets || []).map((p) => ({ n: p.n, id: p.id >>> 0 }));
+  pStart = cfg.pst >= 0 ? P[cfg.pst] || null : null;
+  pFixed = (cfg.psf || [-1, -1, -1, -1, -1, -1]).map((i) =>
+    i >= 0 ? P[i] || null : null,
+  );
+  const psa = $("psa");
+  psa.innerHTML = auxOptions(+cfg.psa || 0).replace(">Disabled<", ">Off<");
+  psa.addEventListener("change", () => {
+    if (psa.value === "auto") {
+      if (!chVals.length) {
+        toast("No RC signal", true);
+        psa.value = "0";
+        return;
+      }
+      autoDetect = { i: -1, sel: psa, base: chVals.slice() };
+      toast("Flip a switch to assign");
+    }
+    renderZones();
+  });
+  for (let k = 0; k < 3; k++) {
+    const sel = $("pss" + k);
+    sel.innerHTML = STEP_OPTS.map(
+      (o, v) => `<option value="${v}">${o}</option>`,
+    ).join("");
+    sel.value = cfg.pss ? cfg.pss[k] : [2, 0, 1][k];
+  }
+  $("psm").value = +cfg.psm || 0;
+  $("psw").checked = cfg.psw !== 0;
+  $("psp").value = cfg.psp === 6 ? 6 : 3;
+  $("opf").checked = cfg.opf !== 0;
+  $("psm").addEventListener("change", renderPresets);
+  $("psp").addEventListener("change", renderPresets);
+  $("padd").addEventListener("click", () => {
+    if (P.length >= (cfg.pmax || 8)) {
+      toast("Max " + (cfg.pmax || 8) + " presets", true);
+      return;
+    }
+    P.push({ n: "New preset", id: 0 });
+    setDirty(true);
+    renderPresets();
+  });
+
+  // Firmware update card
+  const board = BOARD_NAMES[cfg.board] || cfg.board || "?";
+  $("fwinfo").textContent =
+    "Installed: v" + (cfg.fw || "?") + " · Board: " + board;
+  $("fwctl").hidden = !cfg.ota;
+  if (!cfg.ota)
+    $("fwmsg").textContent =
+      "Not available with this flash layout. Update over USB instead.";
+  renderPresets();
+}
+
+function presetIdxOf(o) {
+  const i = P.indexOf(o);
+  return i;
+}
+
+function renderPresets() {
+  // List
+  const ul = $("plist");
+  ul.innerHTML = "";
+  P.forEach((p, i) => {
+    const li = document.createElement("li");
+    li.className = "prow" + (p === pStart ? " isstart" : "");
+    li.dataset.i = i;
+    li.innerHTML =
+      `<span class="grip" title="Drag">⠿</span><span class="num">${i + 1}</span>` +
+      `<input class="pn" maxlength="15" value="${esc(p.n)}" aria-label="Name">` +
+      `<input class="pi" value="${hex(p.id)}" title="${p.id}" aria-label="Preset ID">` +
+      `<button type="button" class="tst">Test</button>` +
+      `<button type="button" class="del" aria-label="Delete">✕</button>`;
+    li.querySelector(".pn").addEventListener("input", (e) => {
+      p.n = e.target.value;
+      renderPresetViews();
+    });
+    li.querySelector(".pi").addEventListener("change", (e) => {
+      const n = parseId(e.target.value);
+      if (n === null) toast("Invalid ID", true);
+      else p.id = n;
+      e.target.value = hex(p.id);
+      e.target.title = p.id;
+    });
+    li.querySelector(".tst").addEventListener("click", () => {
+      if (dirty) toast("Save first, then test", true);
+      else sendPreset("idx=" + i);
+    });
+    li.querySelector(".del").addEventListener("click", () => {
+      P.splice(i, 1);
+      if (pStart === p) pStart = null;
+      pFixed = pFixed.map((f) => (f === p ? null : f));
+      setDirty(true);
+      renderPresets();
+    });
+    li.querySelector(".grip").addEventListener("pointerdown", (e) =>
+      startDrag(e, li),
+    );
+    ul.appendChild(li);
+  });
+  $("padd").disabled = P.length >= (cfg.pmax || 8);
+
+  // Startup box
+  const sb = $("startbox");
+  if (pStart) {
+    sb.innerHTML = `<span class="lbl">Startup preset</span><span class="spill">${esc(pStart.n)}</span><button type="button" id="pclr">✕ Clear</button>`;
+    $("pclr").addEventListener("click", () => {
+      pStart = null;
+      setDirty(true);
+      renderPresets();
+    });
+  } else {
+    sb.innerHTML = `<span class="lbl">Startup preset</span><span>Drag a preset here (⠿). Empty = keep what the camera had</span>`;
+  }
+
+  // Preset switch: step / fixed
+  const fixed = +$("psm").value === 1;
+  $("psstep").hidden = fixed;
+  $("psfixed").hidden = !fixed;
+  const nPos = fixed ? +$("psp").value : 3;
+  const names =
+    nPos === 6
+      ? ["Pos 1", "Pos 2", "Pos 3", "Pos 4", "Pos 5", "Pos 6"]
+      : ["Low", "Center", "High"];
+  $("psfmap").innerHTML = names
+    .map(
+      (n, k) =>
+        `<span>${n}</span><select data-k="${k}"><option value="-1">Nothing</option>` +
+        P.map(
+          (p, i) =>
+            `<option value="${i}"${pFixed[k] === p ? " selected" : ""}>${esc(p.n)}</option>`,
+        ).join("") +
+        `</select>`,
+    )
+    .join("");
+  $("psfmap")
+    .querySelectorAll("select")
+    .forEach((sel) =>
+      sel.addEventListener("change", () => {
+        pFixed[+sel.dataset.k] = +sel.value >= 0 ? P[+sel.value] : null;
+      }),
+    );
+  renderZones();
+  renderPresetViews();
+}
+
+// Views that follow names and the active preset (no input fields rebuilt)
+function renderPresetViews() {
+  const act = pActive >= 0 && P[pActive] ? P[pActive].n : "";
+  $("actp").textContent = "Preset: " + (act || "-");
+  $("pschips").innerHTML = P.length
+    ? P.map(
+        (p, i) =>
+          `<span class="chip${i === pActive ? " on" : ""}">${esc(p.n)}</span>`,
+      ).join("")
+    : '<span class="hint">No presets yet - add them in the Presets card below</span>';
+  const bt = $("pbtns");
+  bt.innerHTML = "";
+  P.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = p.n;
+    if (i === pActive) b.className = "sel";
+    b.addEventListener("click", () => {
+      if (dirty) toast("Save first, then load", true);
+      else sendPreset("idx=" + i);
+    });
+    bt.appendChild(b);
+  });
+  if (!P.length)
+    bt.innerHTML =
+      '<span class="hint">No presets - add them under Channels</span>';
+}
+
+function psZoneNames() {
+  const fixed = +$("psm").value === 1;
+  if (fixed && +$("psp").value === 6) return ["1", "2", "3", "4", "5", "6"];
+  return ["LOW", "CENTER", "HIGH"];
+}
+function psZoneOf(v) {
+  const six = +$("psm").value === 1 && +$("psp").value === 6;
+  if (six) return [1100, 1300, 1500, 1700, 1900].filter((b) => v >= b).length;
+  return v < 1300 ? 0 : v > 1700 ? 2 : 1;
+}
+function renderZones() {
+  $("pszones").innerHTML =
+    psZoneNames()
+      .map((n) => `<div class="z">${n}</div>`)
+      .join("") + '<div class="mk" id="psmk"></div>';
+}
+function updateZones() {
+  const aux = +$("psa").value || 0;
+  const v = aux > 0 ? chVals[4 + aux - 1] : 0;
+  const mk = $("psmk");
+  if (!mk) return;
+  const zs = $("pszones").querySelectorAll(".z");
+  if (aux > 0 && v) {
+    mk.style.display = "block";
+    mk.style.left = pct(clampCh(v)) + "%";
+    const z = psZoneOf(v);
+    zs.forEach((el, k) => el.classList.toggle("hit", k === z));
+  } else {
+    mk.style.display = "none";
+    zs.forEach((el) => el.classList.remove("hit"));
+  }
+}
+
+// Drag a preset row to reorder, or onto the startup box
+function startDrag(e, li) {
+  e.preventDefault();
+  const ul = $("plist"),
+    from = +li.dataset.i,
+    r = li.getBoundingClientRect(),
+    off = e.clientY - r.top;
+  const ph = document.createElement("li");
+  ph.className = "prow ph";
+  ph.style.height = r.height + "px";
+  li.classList.add("drag");
+  li.style.width = r.width + "px";
+  li.style.position = "fixed";
+  li.style.left = r.left + "px";
+  li.style.top = r.top + "px";
+  ul.insertBefore(ph, li.nextSibling);
+  const box = $("startbox");
+  let over = false;
+  const inBox = (ev) => {
+    const b = box.getBoundingClientRect();
+    return (
+      ev.clientX >= b.left &&
+      ev.clientX <= b.right &&
+      ev.clientY >= b.top &&
+      ev.clientY <= b.bottom
+    );
+  };
+  const move = (ev) => {
+    li.style.top = ev.clientY - off + "px";
+    over = inBox(ev);
+    box.classList.toggle("over", over);
+    if (over) return;
+    const sibs = [...ul.children].filter((x) => x !== li && x !== ph);
+    let before = null;
+    for (const s of sibs) {
+      const b = s.getBoundingClientRect();
+      if (ev.clientY < b.top + b.height / 2) {
+        before = s;
+        break;
+      }
+    }
+    ul.insertBefore(ph, before);
+  };
+  const up = () => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    box.classList.remove("over");
+    if (over) {
+      pStart = P[from];
+    } else {
+      const to = [...ul.children].filter((x) => x !== li).indexOf(ph);
+      const [it] = P.splice(from, 1);
+      P.splice(to, 0, it);
+    }
+    setDirty(true);
+    renderPresets();
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+}
+
+// Firmware upload with progress (XHR: fetch has no upload progress)
+function uploadFirmware() {
+  const f = $("fwfile").files[0];
+  if (!f) {
+    $("fwmsg").textContent = "Choose a .bin file first.";
+    return;
+  }
+  if (!confirm("Upload " + f.name + " and reboot the bridge?")) return;
+  const fd = new FormData();
+  fd.append("update", f, f.name);
+  const x = new XMLHttpRequest();
+  x.open("POST", "/update");
+  x.upload.onprogress = (e) => {
+    if (e.lengthComputable)
+      $("fwbar").style.width = Math.round((e.loaded / e.total) * 100) + "%";
+  };
+  x.onload = () => {
+    if (x.status === 200) {
+      $("fwmsg").textContent = "Done. Rebooting into the new version.";
+      rebootFlow(false);
+    } else {
+      $("fwmsg").textContent = "Update failed: " + x.responseText;
+      $("fwbar").style.width = "0";
+    }
+  };
+  x.onerror = () => {
+    $("fwmsg").textContent = "Upload failed (connection lost).";
+  };
+  $("fwmsg").textContent = "Uploading " + f.name + " …";
+  x.send(fd);
 }
 
 function renderUartPins() {
@@ -216,6 +538,9 @@ function renderBound() {
   $("controlscard").hidden = !boundMac;
   $("modectl").hidden = !boundMac;
   $("presetctl").hidden = boundType !== GOPRO_TYPE;
+  $("pscard").hidden = boundType !== GOPRO_TYPE;
+  $("plistcard").hidden = boundType !== GOPRO_TYPE;
+  $("actp").hidden = boundType !== GOPRO_TYPE;
   $("clockcard").hidden = boundType !== GOPRO_TYPE; // GPS clock sync is GoPro-only
 
   // Channels: hide functions the bound camera can't do.
@@ -340,6 +665,20 @@ function collectConfig() {
     b.set("tx", $("txpin").value);
   }
   b.set("tz", Math.round((parseFloat($("tz").value) || 0) * 60));
+  // v0.3.2 presets
+  b.set("pc", P.length);
+  P.forEach((p, i) => {
+    b.set("pn" + i, p.n.slice(0, 15));
+    b.set("pi" + i, String(p.id >>> 0));
+  });
+  b.set("pst", pStart ? P.indexOf(pStart) : -1);
+  b.set("psa", $("psa").value === "auto" ? 0 : $("psa").value);
+  b.set("psm", $("psm").value);
+  for (let k = 0; k < 3; k++) b.set("pss" + k, $("pss" + k).value);
+  if ($("psw").checked) b.set("psw", "1");
+  b.set("psp", $("psp").value);
+  pFixed.forEach((p, k) => b.set("psf" + k, p ? P.indexOf(p) : -1));
+  if ($("opf").checked) b.set("opf", "1");
   return b;
 }
 
@@ -557,8 +896,8 @@ async function tick() {
       for (let idx = 4; idx < chVals.length; idx++) {
         if (Math.abs((chVals[idx] || 0) - (base[idx] || 0)) > 100) {
           const auxNum = idx - 3; // ch[4] = AUX1
+          const sel = autoDetect.sel || $("m" + i + "aux");
           autoDetect = null;
-          const sel = $("m" + i + "aux");
           sel.value = String(auxNum);
           sel.dispatchEvent(new Event("change"));
           toast("Assigned AUX " + auxNum);
@@ -590,6 +929,14 @@ async function tick() {
     $("sd").textContent = s.online ? (s.sd / 1024).toFixed(1) + "G" : "--";
     $("left").textContent = s.online ? fmtLeft(s.left) : "--:--";
 
+    if (cfg) {
+      const pa = s.online && s.pidx != null ? s.pidx : -1;
+      if (pa !== pActive) {
+        pActive = pa;
+        renderPresetViews();
+      }
+      updateZones();
+    }
     if (cfg)
       cfg.modes.forEach((_, i) => {
         const aux = +$("m" + i + "aux").value;
@@ -667,6 +1014,7 @@ document
   .forEach((b) =>
     b.addEventListener("click", () => sendPreset("group=" + b.dataset.group)),
   );
+$("fwgo").addEventListener("click", uploadFirmware);
 $("presetload").addEventListener("click", () => {
   const id = $("presetid").value.trim();
   if (id) sendPreset("id=" + encodeURIComponent(id));

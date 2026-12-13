@@ -19,6 +19,7 @@ static const CompatVersion COMPAT[] = {
     {15, offsetof(Settings, autoWake)},
     {16, offsetof(Settings, boardVariant)},
     {17, offsetof(Settings, fcRxPin)},
+    {18, offsetof(Settings, presetCount)},
 };
 
 const char* osdFieldName(OsdField f) {
@@ -39,6 +40,8 @@ const char* osdFieldName(OsdField f) {
             return "Resolution";
         case OsdField::Fps:
             return "FPS";
+        case OsdField::PresetName:
+            return "Preset name";
         default:
             return "?";
     }
@@ -49,6 +52,23 @@ void Settings::setDefaults() {
     // Shutter on AUX1 high by default; in video that records while the switch is up (2-pos)
     modes[(int)Func::Shutter] = {/*aux=*/1, /*min=*/1800, /*max=*/2100};
     shutterVideoMode          = (uint8_t)ShutterVideoMode::TwoPos;
+
+    // Example GoPro presets (edit them in the Web UI: Channels > Presets)
+    static const struct {
+        const char* name;
+        uint32_t    id;
+    } kDefaultPresets[] = {
+        {"Air", 1638400},
+        {"Burst slo mo", 262144},
+        {"Opengate", 851968},
+        {"Sports POV", 327680},
+    };
+    presetCount = 0;
+    for (const auto& p : kDefaultPresets) {
+        strncpy(presets[presetCount].name, p.name, sizeof(presets[0].name) - 1);
+        presets[presetCount].id = p.id;
+        presetCount++;
+    }
 }
 
 void Settings::load() {

@@ -37,6 +37,9 @@ struct CameraStatus {
     uint16_t batteryMv      = 0;
     uint32_t lastUpdateMs   = 0;
     bool     paired         = true;
+    // Active preset ID (GoPro status 97); presetKnown = camera reported it
+    uint32_t presetId    = 0;
+    bool     presetKnown = false;
 
     bool isRecording() const {
         return recState == RecState::Recording || recState == RecState::Starting;

@@ -5,6 +5,8 @@
 #include <ESPmDNS.h>
 #include <LittleFS.h>
 #include <NimBLEDevice.h>
+#include <Update.h>
+#include <esp_ota_ops.h>
 #include <WiFi.h>
 #include <esp_coexist.h>
 
@@ -85,6 +87,8 @@ void WebConfig::begin() {
                    [this, h](AsyncWebServerRequest* r) { defer(r, h); });
     }
 
+    setupOta();
+
     server_.serveStatic("/", LittleFS, "/")
         .setDefaultFile("index.html")
         .setCacheControl("no-cache")
@@ -99,6 +103,53 @@ void WebConfig::begin() {
         r->send(404, "text/plain", "not found");
     });
     routesSet_ = true;
+}
+
+namespace {
+    bool otaAvailable() {
+        return esp_ota_get_next_update_partition(nullptr) != nullptr;
+    }
+}  // namespace
+
+void WebConfig::setupOta() {
+    server_.on(
+        "/update", HTTP_POST,
+        [this](AsyncWebServerRequest* r) {
+            if (!otaAvailable()) {
+                r->send(409, "text/plain", "no OTA partition - flash over USB");
+                return;
+            }
+            const bool ok = otaOk_ && !Update.hasError();
+            r->send(ok ? 200 : 500, "text/plain", ok ? "ok" : Update.errorString());
+            if (ok) {
+                rebootAtMs_ = millis() + 800;  // let the reply flush, then boot the new image
+                if (!rebootAtMs_)
+                    rebootAtMs_ = 1;
+            }
+        },
+        [this](AsyncWebServerRequest* r, const String& filename, size_t index, uint8_t* data,
+               size_t len, bool final) {
+            if (!otaAvailable())
+                return;
+            if (index == 0) {
+                otaOk_ = false;
+                Serial.printf("[ota] upload %s\n", filename.c_str());
+                // littlefs.bin -> the web UI filesystem, anything else -> the app
+                const int cmd = filename.indexOf("littlefs") >= 0 ? U_SPIFFS : U_FLASH;
+                if (!Update.begin(UPDATE_SIZE_UNKNOWN, cmd))
+                    Update.printError(Serial);
+            }
+            if (Update.isRunning() && len && Update.write(data, len) != len)
+                Update.printError(Serial);
+            if (final) {
+                if (Update.end(true)) {
+                    otaOk_ = true;
+                    Serial.printf("[ota] done, %u bytes\n", (unsigned)(index + len));
+                } else {
+                    Update.printError(Serial);
+                }
+            }
+        });
 }
 
 void WebConfig::startAp() {
@@ -224,6 +275,28 @@ ApiReply WebConfig::handleConfig(const ApiArgs& a) {
     doc["clk"]   = s_.clockSync;  // sync camera clock from FC GPS time
     doc["wake"]  = s_.autoWake;   // wake a powered-off camera on boot
     doc["fw"]    = FW_VERSION;
+    doc["ota"]   = otaAvailable() ? 1 : 0;
+
+    // v0.3.2 presets + preset switch
+    JsonArray pl = doc["presets"].to<JsonArray>();
+    for (int i = 0; i < s_.presetCount; i++) {
+        JsonObject o = pl.add<JsonObject>();
+        o["n"]       = s_.presets[i].name;
+        o["id"]      = s_.presets[i].id;
+    }
+    doc["pmax"] = Settings::MAX_PRESETS;
+    doc["pst"]  = s_.startupPreset;
+    doc["psa"]  = s_.psAux;
+    doc["psm"]  = s_.psMode;
+    doc["psw"]  = s_.psWrap;
+    doc["psp"]  = s_.psPositions;
+    doc["opf"]  = s_.osdPresetFlash;
+    JsonArray pss = doc["pss"].to<JsonArray>();
+    for (int i = 0; i < 3; i++)
+        pss.add(s_.psStep[i]);
+    JsonArray psf = doc["psf"].to<JsonArray>();
+    for (int i = 0; i < 6; i++)
+        psf.add(s_.psFixed[i]);
     doc["board"] = boardId();  // variant running now (resolved at boot)
     if (boardHasVariants())
         doc["bvar"] = s_.boardVariant;  // saved choice, 0 = auto
@@ -262,6 +335,9 @@ ApiReply WebConfig::handleStatus(const ApiArgs& a) {
         doc["sd"]             = s.sdFreeMB;
         doc["batt"]           = s.batteryPct;
         doc["paired"]         = s.paired ? 1 : 0;
+        doc["pidx"]           = (online && presets_) ? presets_->activeIndex(s) : -1;
+        if (s.presetKnown)
+            doc["pid"] = s.presetId;
     } else {
         doc["online"] = 0;
     }
@@ -336,6 +412,35 @@ ApiReply WebConfig::handleSave(const ApiArgs& a) {
         boardFcPins(s_.fcRxPin, s_.fcTxPin, rx, tx);
         if ((s_.fcRxPin >= 0 && s_.fcRxPin != rx) || (s_.fcTxPin >= 0 && s_.fcTxPin != tx))
             s_.fcRxPin = s_.fcTxPin = -1;
+    }
+
+    // v0.3.2 presets (only when the client sends them; older clients leave them untouched)
+    if (a.has("pc")) {
+        const int n    = constrain(a.get("pc").toInt(), 0, Settings::MAX_PRESETS);
+        s_.presetCount = 0;
+        for (int i = 0; i < n; i++) {
+            const String   v  = a.get("pi" + String(i));
+            const uint32_t id = (uint32_t)strtoul(v.c_str(), nullptr, 0);  // 0x.. or decimal
+            Settings::Preset& p = s_.presets[s_.presetCount++];
+            setStr(p.name, sizeof(p.name), a.get("pn" + String(i)));
+            p.id = id;
+        }
+        for (int i = s_.presetCount; i < Settings::MAX_PRESETS; i++)
+            s_.presets[i] = Settings::Preset();
+        const int st     = a.get("pst").toInt();
+        s_.startupPreset = (a.has("pst") && st >= 0 && st < s_.presetCount) ? (int8_t)st : -1;
+        s_.psAux         = (uint8_t)constrain(a.get("psa").toInt(), 0, 14);
+        s_.psMode        = (uint8_t)constrain(a.get("psm").toInt(), 0, 1);
+        s_.psWrap        = a.has("psw") ? 1 : 0;
+        s_.psPositions   = a.get("psp").toInt() == 6 ? 6 : 3;
+        for (int i = 0; i < 3; i++)
+            s_.psStep[i] = (uint8_t)constrain(a.get("pss" + String(i)).toInt(), 0, 2);
+        for (int i = 0; i < 6; i++) {
+            const String k = "psf" + String(i);
+            const int    v = a.has(k) ? a.get(k).toInt() : -1;
+            s_.psFixed[i]  = (v >= 0 && v < s_.presetCount) ? (int8_t)v : -1;
+        }
+        s_.osdPresetFlash = a.has("opf") ? 1 : 0;
     }
 
     s_.save();
@@ -451,7 +556,13 @@ ApiReply WebConfig::handlePreset(const ApiArgs& a) {
     if (!camera_->isConnected())
         return ApiReply::text(409, "camera offline");
     bool ok = false;
-    if (a.has("group")) {
+    if (a.has("idx")) {
+        if (!presets_)
+            return ApiReply::text(400, "no preset list");
+        if (camStatus_ && camStatus_->isRecording())
+            return ApiReply::text(409, "recording");
+        ok = presets_->load(*camera_, a.get("idx").toInt(), "web");
+    } else if (a.has("group")) {
         const int g = a.get("group").toInt();
         if (g >= 0 && g <= 2)
             ok = camera_->loadPresetGroup((PresetGroup)g);

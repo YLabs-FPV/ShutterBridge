@@ -12,6 +12,7 @@
       <header>
         <h1>ShutterBridge</h1>
         <span id="ver" class="pill">v-</span>
+        <span id="actp" class="pill" hidden></span>
       </header>
 
       <nav class="tabs" id="tabs">
@@ -102,6 +103,14 @@
           </div>
           <div id="presetctl" hidden>
             <div class="row">
+              <label>Your presets</label>
+              <div class="ctl btns" id="pbtns"></div>
+            </div>
+            <p class="hint">
+              Tap a preset to load it on the camera now. Edit the list under
+              Channels &gt; Presets.
+            </p>
+            <div class="row">
               <label>Preset group</label>
               <div class="ctl btns">
                 <button type="button" class="preset" data-group="0">
@@ -115,19 +124,22 @@
                 </button>
               </div>
             </div>
-            <div class="row">
-              <label>Preset by ID</label>
-              <div class="ctl split">
-                <input
-                  id="presetid"
-                  placeholder="0x00000000"
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck="false"
-                />
-                <button type="button" id="presetload">Load</button>
+            <details class="adv">
+              <summary>Advanced: load preset by ID</summary>
+              <div class="row">
+                <label>Preset by ID</label>
+                <div class="ctl split">
+                  <input
+                    id="presetid"
+                    placeholder="0x00000000"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                  />
+                  <button type="button" id="presetload">Load</button>
+                </div>
               </div>
-            </div>
+            </details>
           </div>
         </div>
       </section>
@@ -183,6 +195,76 @@
           </p>
           <div id="modes"></div>
         </div>
+        <div class="card" id="pscard" hidden>
+          <h2>Preset switch</h2>
+          <p class="hint">
+            Switch GoPro presets from a switch on your radio. Step: each switch
+            position goes to the next or previous preset in the list below.
+            Fixed: each position loads one preset. Works in both recording
+            modes; ignored while the camera records.
+          </p>
+          <div class="row">
+            <label>Channel</label>
+            <div class="ctl"><select id="psa"></select></div>
+          </div>
+          <div class="row">
+            <label>Behaviour</label>
+            <div class="ctl">
+              <select id="psm">
+                <option value="0">Step (previous / next)</option>
+                <option value="1">Fixed (position = preset)</option>
+              </select>
+            </div>
+          </div>
+          <div id="psstep">
+            <div class="posgrid">
+              <span>Low</span><select id="pss0"></select>
+              <span>Center</span><select id="pss1"></select>
+              <span>High</span><select id="pss2"></select>
+            </div>
+            <div class="row">
+              <label>Wrap around</label>
+              <div class="ctl">
+                <label class="switch"
+                  ><input type="checkbox" id="psw" /><span class="track"></span
+                ></label>
+              </div>
+            </div>
+            <p class="hint">
+              After the last preset go back to the first (and the other way).
+            </p>
+          </div>
+          <div id="psfixed" hidden>
+            <div class="row">
+              <label>Switch type</label>
+              <div class="ctl">
+                <select id="psp">
+                  <option value="3">3-position</option>
+                  <option value="6">6-position</option>
+                </select>
+              </div>
+            </div>
+            <div class="posgrid" id="psfmap"></div>
+          </div>
+          <div class="zones" id="pszones"></div>
+          <div class="chips" id="pschips"></div>
+          <p class="hint">Green mark = live channel value. Green chip = active preset on the camera.</p>
+        </div>
+        <div class="card" id="plistcard" hidden>
+          <h2>Presets</h2>
+          <p class="hint">
+            Drag ⠿ up or down to change the order (= the order of the preset
+            switch). Drag ⠿ into the green box to make it the startup preset. ID
+            in hex (0x00190000) or decimal (1638400).
+          </p>
+          <ul class="plist" id="plist"></ul>
+          <button type="button" id="padd">+ Add preset</button>
+          <div class="startbox" id="startbox"></div>
+          <p class="hint">
+            When the GoPro connects, ShutterBridge first loads the startup
+            preset. Empty = keep what the camera had.
+          </p>
+        </div>
       </section>
 
       <!-- ===== OSD ===== -->
@@ -194,11 +276,43 @@
             below.
           </p>
           <div id="osd"></div>
+          <div class="row">
+            <label>Preset flash</label>
+            <div class="ctl">
+              <label class="switch"
+                ><input type="checkbox" id="opf" /><span class="track"></span
+              ></label>
+            </div>
+          </div>
+          <p class="hint">
+            Show the new preset name for 2 s after switching (GoPro). Uses the
+            Mode slot, or another used slot, unless a slot already shows
+            Preset name.
+          </p>
         </div>
       </section>
 
       <!-- ===== System ===== -->
       <section class="panel" id="tab-system" hidden>
+        <div class="card" id="fwcard">
+          <h2>Firmware update</h2>
+          <p class="hint" id="fwinfo"></p>
+          <div id="fwctl">
+            <div class="row">
+              <label>Firmware file</label>
+              <div class="ctl split">
+                <input type="file" id="fwfile" accept=".bin" />
+                <button type="button" id="fwgo">Update</button>
+              </div>
+            </div>
+            <div class="fwbar"><span id="fwbar"></span></div>
+          </div>
+          <p class="hint" id="fwmsg">
+            Upload firmware.bin (the app) and/or littlefs.bin (the web pages),
+            one at a time. Settings are kept. The bridge reboots after each
+            file.
+          </p>
+        </div>
         <div class="card">
           <h2>Wi-Fi</h2>
           <div class="row">
