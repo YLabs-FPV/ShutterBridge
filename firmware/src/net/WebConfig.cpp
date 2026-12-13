@@ -33,6 +33,7 @@ namespace {
         if (colon >= 0)
             host.remove(colon);
         return host.isEmpty() || host == kApIp.toString() ||
+               (WiFi.status() == WL_CONNECTED && host == WiFi.localIP().toString()) ||
                host.equalsIgnoreCase("shutterbridge.local");
     }
 
@@ -96,7 +97,7 @@ void WebConfig::begin() {
     // Captive portal: every name resolves here, so OS connectivity probes (and any other
     // foreign-host request) get redirected to the UI
     server_.onNotFound([](AsyncWebServerRequest* r) {
-        if (!isOwnHost(r)) {
+        if (!isOwnHost(r) && r->client()->localIP() == kApIp) {
             r->redirect(String("http://") + kApIp.toString() + "/");
             return;
         }
@@ -153,7 +154,8 @@ void WebConfig::setupOta() {
 }
 
 void WebConfig::startAp() {
-    WiFi.mode(WIFI_AP);
+    const bool sta = s_.staSsid[0] != '\0';
+    WiFi.mode(sta ? WIFI_AP_STA : WIFI_AP);
 #ifdef WIFI_AP_TX_POWER
     WiFi.setTxPower(WIFI_AP_TX_POWER);
 #endif
@@ -161,6 +163,13 @@ void WebConfig::startAp() {
     const char* pass = (strlen(s_.apPass) >= 8) ? s_.apPass : nullptr;  // else open
     if (!WiFi.softAP(s_.apSsid, pass))
         Serial.println("[web] softAP start failed");
+    if (sta) {
+        // Join the home network too; the AP follows the router's channel (radio limitation)
+        WiFi.setHostname("shutterbridge");
+        WiFi.setAutoReconnect(true);
+        WiFi.begin(s_.staSsid, strlen(s_.staPass) ? s_.staPass : nullptr);
+        Serial.printf("[web] joining home Wi-Fi \"%s\"\n", s_.staSsid);
+    }
     // IMPORTANT: do NOT disable Wi-Fi modem sleep (WiFi.setSleep(false)/WIFI_PS_NONE) here.
     // Wi-Fi/BLE coexistence requires modem sleep to stay on - it's the mechanism that hands
     // the shared antenna between the two stacks. Forcing it off starves Wi-Fi (page times out)
@@ -264,6 +273,8 @@ ApiReply WebConfig::handleConfig(const ApiArgs& a) {
     doc["ctype"] = s_.camType;
     doc["mac"]   = s_.camMac;
     doc["ssid"]  = s_.apSsid;
+    doc["hssid"] = s_.staSsid;
+    doc["hpass"] = s_.staPass;
     doc["pass"]  = s_.apPass;
     doc["dis"]   = s_.webuiDisarmedOnly;
     doc["ble"]   = s_.bleTxPower;        // 0 low, 1 med, 2 high
@@ -343,6 +354,9 @@ ApiReply WebConfig::handleStatus(const ApiArgs& a) {
         doc["online"] = 0;
     }
     doc["aux1"]  = rc_ ? rc_->aux(1) : 0;
+    // Home Wi-Fi: "" = off, else the IP or "connecting"
+    if (s_.staSsid[0])
+        doc["home"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("connecting");
     doc["armed"] = lastArmed_ ? 1 : 0;
 
     JsonArray ch = doc["ch"].to<JsonArray>();
@@ -375,6 +389,10 @@ ApiReply WebConfig::handleSave(const ApiArgs& a) {
     char          oldMac[sizeof(s_.camMac)];
     char          oldSsid[sizeof(s_.apSsid)];
     char          oldPass[sizeof(s_.apPass)];
+    char          oldHs[sizeof(s_.staSsid)];
+    char          oldHp[sizeof(s_.staPass)];
+    strncpy(oldHs, s_.staSsid, sizeof(oldHs));
+    strncpy(oldHp, s_.staPass, sizeof(oldHp));
     strncpy(oldMac, s_.camMac, sizeof(oldMac));
     strncpy(oldSsid, s_.apSsid, sizeof(oldSsid));
     strncpy(oldPass, s_.apPass, sizeof(oldPass));
@@ -411,6 +429,10 @@ ApiReply WebConfig::handleSave(const ApiArgs& a) {
     setStr(s_.camMac, sizeof(s_.camMac), a.get("mac"));
     setStr(s_.apSsid, sizeof(s_.apSsid), a.get("ssid"));
     setStr(s_.apPass, sizeof(s_.apPass), a.get("pass"));
+    if (a.has("hssid")) {
+        setStr(s_.staSsid, sizeof(s_.staSsid), a.get("hssid"));
+        setStr(s_.staPass, sizeof(s_.staPass), a.get("hpass"));
+    }
     s_.webuiDisarmedOnly = a.has("dis") ? 1 : 0;
     s_.bleTxPower        = (uint8_t)constrain(a.get("ble").toInt(), 0, 2);
     if (boardHasVariants() && a.has("bvar"))
@@ -464,7 +486,9 @@ ApiReply WebConfig::handleSave(const ApiArgs& a) {
                             s_.fcRxPin != oldRx || s_.fcTxPin != oldTx ||
                             strncmp(s_.camMac, oldMac, sizeof(oldMac)) != 0 ||
                             strncmp(s_.apSsid, oldSsid, sizeof(oldSsid)) != 0 ||
-                            strncmp(s_.apPass, oldPass, sizeof(oldPass)) != 0;
+                            strncmp(s_.apPass, oldPass, sizeof(oldPass)) != 0 ||
+                            strncmp(s_.staSsid, oldHs, sizeof(oldHs)) != 0 ||
+                            strncmp(s_.staPass, oldHp, sizeof(oldHp)) != 0;
     if (needReboot) {
         rebootAtMs_ = millis() + 600;
         if (!rebootAtMs_)

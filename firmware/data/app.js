@@ -160,6 +160,8 @@ async function loadConfig() {
 
   $("ssid").value = cfg.ssid;
   $("pass").value = cfg.pass;
+  $("hssid").value = cfg.hssid || "";
+  $("hpass").value = cfg.hpass || "";
   $("dis").checked = !!cfg.dis;
   $("ble").value = cfg.ble != null ? cfg.ble : 0;
   $("clk").checked = cfg.clk !== 0;
@@ -702,6 +704,8 @@ function collectConfig() {
   b.set("mac", boundMac);
   b.set("ssid", $("ssid").value);
   b.set("pass", $("pass").value);
+  b.set("hssid", $("hssid").value.trim());
+  b.set("hpass", $("hpass").value);
   if ($("dis").checked) b.set("dis", "1");
   b.set("ble", $("ble").value);
   if ($("clk").checked) b.set("clk", "1");
@@ -1030,6 +1034,11 @@ async function tick() {
       rp.innerHTML = s.recording ? '<span class="recdot"></span>Recording' : "Not recording";
       rp.className = "pill" + (s.recording ? " bad" : "");
       lastStatus = s;
+      $("homestat").innerHTML = !s.home
+        ? "Off. Changing it reboots the bridge."
+        : s.home === "connecting"
+          ? "Connecting… (check name/password; 2.4 GHz only)"
+          : `Connected: <b>http://shutterbridge.local</b> or <b>http://${esc(s.home)}</b>`;
       curPid = s.online && s.pid != null ? s.pid >>> 0 : null;
       renderCurPreset();
       renderOsdPreview();
@@ -1112,6 +1121,12 @@ document
     b.addEventListener("click", () => sendPreset("group=" + b.dataset.group)),
   );
 $("fwgo").addEventListener("click", uploadFirmware);
+$("hpasstog").addEventListener("click", () => {
+  const p = $("hpass"),
+    show = p.type === "password";
+  p.type = show ? "text" : "password";
+  $("hpasstog").textContent = show ? "Hide" : "Show";
+});
 $("presetload").addEventListener("click", () => {
   const id = $("presetid").value.trim();
   if (id) sendPreset("id=" + encodeURIComponent(id));

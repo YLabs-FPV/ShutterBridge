@@ -328,6 +328,28 @@
           </p>
         </div>
         <div class="card">
+          <h2>Home Wi-Fi <span class="new">NEW</span></h2>
+          <p class="hint">
+            Optional: also join your own Wi-Fi, so you can open this page from
+            any device at home at <b>http://shutterbridge.local</b> without
+            switching networks. The ShutterBridge Wi-Fi stays on for the field.
+          </p>
+          <div class="row">
+            <label>Network name</label>
+            <div class="ctl">
+              <input id="hssid" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="empty = off" />
+            </div>
+          </div>
+          <div class="row">
+            <label>Password</label>
+            <div class="ctl pwd">
+              <input id="hpass" type="password" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false" />
+              <button type="button" id="hpasstog" class="pwd-tog">Show</button>
+            </div>
+          </div>
+          <p class="hint" id="homestat"></p>
+        </div>
+        <div class="card">
           <h2>Bluetooth</h2>
           <div class="row">
             <label>TX power</label>
