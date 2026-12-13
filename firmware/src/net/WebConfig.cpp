@@ -291,6 +291,7 @@ ApiReply WebConfig::handleConfig(const ApiArgs& a) {
     doc["psw"]  = s_.psWrap;
     doc["psp"]  = s_.psPositions;
     doc["opf"]  = s_.osdPresetFlash;
+    doc["omn"]  = s_.osdModeName;
     JsonArray pss = doc["pss"].to<JsonArray>();
     for (int i = 0; i < 3; i++)
         pss.add(s_.psStep[i]);
@@ -441,6 +442,7 @@ ApiReply WebConfig::handleSave(const ApiArgs& a) {
             s_.psFixed[i]  = (v >= 0 && v < s_.presetCount) ? (int8_t)v : -1;
         }
         s_.osdPresetFlash = a.has("opf") ? 1 : 0;
+        s_.osdModeName    = a.has("omn") ? 1 : 0;
     }
 
     s_.save();

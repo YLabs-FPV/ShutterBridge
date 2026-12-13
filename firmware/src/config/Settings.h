@@ -23,7 +23,7 @@ const char* osdFieldName(OsdField f);
 
 struct Settings {
     // Bump on any layout change; old layouts need a COMPAT entry or they reset to defaults
-    static constexpr uint16_t SCHEMA = 19;
+    static constexpr uint16_t SCHEMA = 20;
 
     uint32_t magic   = 0x53425247;  // 'SBRG'
     uint16_t version = SCHEMA;
@@ -91,6 +91,7 @@ struct Settings {
     uint8_t psPositions = 3;  // fixed mode: 3- or 6-position switch
     int8_t  psFixed[6]  = {-1, -1, -1, -1, -1, -1};  // preset index per position, -1 = nothing
     uint8_t osdPresetFlash = 1;  // show the preset name ~2 s after switching
+    uint8_t osdModeName    = 1;  // OSD "Mode" field shows the active preset name, not VIDEO
 
     void setDefaults();
     void load();  // from NVS (falls back to defaults if missing/incompatible)

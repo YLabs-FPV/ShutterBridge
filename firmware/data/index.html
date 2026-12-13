@@ -113,6 +113,19 @@
               Tap a preset to load it on the camera now (same list as Channels
               &gt; Presets).
             </p>
+            <div class="curp" id="curp">
+              <div class="mode-vals">Current preset on the camera</div>
+              <div class="curp-row">
+                <span class="curp-id" id="curpid">-</span>
+                <span class="curp-name" id="curpname"></span>
+                <button type="button" id="curpadd" hidden>+ Add to my presets</button>
+              </div>
+              <p class="hint">
+                Pick a preset on the GoPro itself and its ID shows up here. Tap
+                "Add" to put it in your list, then name it under Channels &gt;
+                Presets and Save.
+              </p>
+            </div>
             <details class="adv">
               <summary>Advanced: preset group / load preset by ID</summary>
             <div class="row">
@@ -233,6 +246,7 @@
             below.
           </p>
           <div id="osd"></div>
+          <label class="sw"><input type="checkbox" id="omn" /> Mode slot shows the preset name instead of VIDEO <span class="new">NEW</span></label>
           <label class="sw"><input type="checkbox" id="opf" /> Show the new preset name for 2 s after switching <span class="new">NEW</span></label>
                     <p class="hint">
             Show the new preset name for 2 s after switching (GoPro). Uses the

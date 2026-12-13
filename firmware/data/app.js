@@ -247,6 +247,20 @@ function loadPresetConfig() {
   $("psw").checked = cfg.psw !== 0;
   $("psp").value = cfg.psp === 6 ? 6 : 3;
   $("opf").checked = cfg.opf !== 0;
+  $("omn").checked = cfg.omn !== 0;
+  $("omn").addEventListener("change", renderOsdPreview);
+  $("curpadd").addEventListener("click", () => {
+    if (curPid == null) return;
+    if (P.length >= (cfg.pmax || 8)) {
+      toast("Max " + (cfg.pmax || 8) + " presets", true);
+      return;
+    }
+    P.push({ n: "Preset " + (P.length + 1), id: curPid });
+    setDirty(true);
+    renderPresets();
+    renderCurPreset();
+    toast("Added - name it under Channels > Presets, then Save");
+  });
   $("psm").addEventListener("change", renderPresets);
   $("psp").addEventListener("change", renderPresets);
   $("padd").addEventListener("click", () => {
@@ -706,6 +720,7 @@ function collectConfig() {
   b.set("psp", $("psp").value);
   pFixed.forEach((p, k) => b.set("psf" + k, p ? P.indexOf(p) : -1));
   if ($("opf").checked) b.set("opf", "1");
+  if ($("omn").checked) b.set("omn", "1");
   return b;
 }
 
@@ -973,6 +988,8 @@ async function tick() {
       rp.innerHTML = s.recording ? '<span class="recdot"></span>Recording' : "Not recording";
       rp.className = "pill" + (s.recording ? " bad" : "");
       lastStatus = s;
+      curPid = s.online && s.pid != null ? s.pid >>> 0 : null;
+      renderCurPreset();
       renderOsdPreview();
     }
     if (cfg)
@@ -1077,7 +1094,7 @@ function osdText(k, st) {
     case 2:
       return "CAM " + st.batt + "%";
     case 3:
-      return pActive >= 0 && P[pActive]
+      return $("omn").checked && pActive >= 0 && P[pActive]
         ? P[pActive].n.toUpperCase()
         : (st.mode || "").toUpperCase();
     case 4:
@@ -1114,3 +1131,20 @@ function renderOsdPreview() {
 document.addEventListener("change", (e) => {
   if (e.target && /^s[0-3]$/.test(e.target.id)) renderOsdPreview();
 });
+
+// ---- Current preset ID (Camera tab): read from the camera, so nobody needs a script ----
+let curPid = null;
+function renderCurPreset() {
+  const idEl = $("curpid");
+  if (!idEl) return;
+  if (curPid == null) {
+    idEl.textContent = "-";
+    $("curpname").textContent = "camera offline or no preset reported";
+    $("curpadd").hidden = true;
+    return;
+  }
+  idEl.textContent = hex(curPid) + "  (" + curPid + ")";
+  const known = P.find((p) => p.id === curPid);
+  $("curpname").textContent = known ? "= " + known.n : "not in your list";
+  $("curpadd").hidden = !!known;
+}

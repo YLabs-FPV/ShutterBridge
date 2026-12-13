@@ -39,7 +39,7 @@ void OsdRenderer::formatField(OsdField f, const CameraStatus& st, bool online, c
             break;
         case OsdField::Mode: {
             // v0.3.2: the active preset's name when it is in the list, else PHOTO / VIDEO
-            const int i = ps_ ? ps_->activeIndex(st) : -1;
+            const int i = (ps_ && s_.osdModeName) ? ps_->activeIndex(st) : -1;
             if (i >= 0 && s_.presets[i].name[0])
                 upperCopy(out, n, s_.presets[i].name);
             else

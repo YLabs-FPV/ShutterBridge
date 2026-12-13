@@ -20,6 +20,7 @@ static const CompatVersion COMPAT[] = {
     {16, offsetof(Settings, boardVariant)},
     {17, offsetof(Settings, fcRxPin)},
     {18, offsetof(Settings, presetCount)},
+    {19, offsetof(Settings, osdModeName)},
 };
 
 const char* osdFieldName(OsdField f) {
