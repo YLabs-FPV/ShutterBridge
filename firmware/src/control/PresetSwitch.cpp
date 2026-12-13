@@ -3,9 +3,11 @@
 #include <Arduino.h>
 
 namespace {
-    constexpr uint32_t DEBOUNCE_MS     = 150;
-    constexpr uint32_t STARTUP_WAIT_MS = 2500;  // let the camera settle after connecting
-    constexpr uint32_t FLASH_MS        = 2000;
+    constexpr uint32_t DEBOUNCE_MS      = 150;
+    constexpr uint32_t STARTUP_WAIT_MS  = 2500;   // let the camera settle after connecting
+    constexpr uint32_t OFFLINE_RESET_MS = 30000;  // shorter drops are link hiccups, not a power-off
+    constexpr uint32_t PENDING_MS       = 2500;   // wait this long for status 97 to confirm a load
+    constexpr uint32_t FLASH_MS         = 2000;
 }  // namespace
 
 void PresetSwitch::reset() {
@@ -29,13 +31,17 @@ int PresetSwitch::zoneOf(uint16_t us) const {
 }
 
 int PresetSwitch::activeIndex(const CameraStatus& st) const {
-    if (st.presetKnown) {
-        for (int i = 0; i < s_.presetCount; i++)
-            if (s_.presets[i].id == st.presetId)
-                return i;
-        return -1;
-    }
-    return (curIdx_ >= 0 && curIdx_ < s_.presetCount) ? curIdx_ : -1;
+    // Just switched from here and the camera hasn't confirmed yet: report the target so a
+    // quick second flick steps on from it instead of from the old preset
+    if (pendingIdx_ >= 0 && pendingIdx_ < s_.presetCount && millis() - pendingAtMs_ < PENDING_MS &&
+        !(st.presetKnown && st.presetId == s_.presets[pendingIdx_].id))
+        return pendingIdx_;
+    if (!st.presetKnown)
+        return -1;  // camera doesn't report its preset: don't guess (a button press may have changed it)
+    for (int i = 0; i < s_.presetCount; i++)
+        if (s_.presets[i].id == st.presetId)
+            return i;
+    return -1;
 }
 
 const char* PresetSwitch::flashName() const {
@@ -61,9 +67,10 @@ bool PresetSwitch::load(Camera& cam, int i, const char* why) {
                   (unsigned long)s_.presets[i].id);
     const bool ok = cam.loadPreset(s_.presets[i].id);
     if (ok) {
-        curIdx_    = i;
-        flashIdx_  = i;
-        flashAtMs_ = millis();
+        pendingIdx_  = i;
+        pendingAtMs_ = millis();
+        flashIdx_    = i;
+        flashAtMs_   = millis();
     }
     return ok;
 }
@@ -75,7 +82,7 @@ void PresetSwitch::stepBy(Camera& cam, int dir) {
     const int cur = activeIndex(cam.status());
     int       next;
     if (cur < 0) {
-        next = dir > 0 ? 0 : n - 1;  // camera is on a preset outside the list
+        next = dir > 0 ? 0 : n - 1;  // camera is on a preset outside the list (or unknown)
     } else if (s_.psWrap) {
         next = (cur + dir + n) % n;
     } else {
@@ -88,20 +95,57 @@ void PresetSwitch::stepBy(Camera& cam, int dir) {
 
 void PresetSwitch::update(const RcState& rc, Camera& cam, bool camOnline) {
     const uint32_t now = millis();
+    const CameraStatus& st = cam.status();
 
-    // Startup preset, once per connection
-    if (camOnline && !wasOnline_) {
-        onlineAtMs_  = now;
-        startupDone_ = false;
+    // --- Startup preset: once per camera power-on ---
+    if (camOnline) {
+        if (!wasOnline_) {
+            // A real (re)connect after the camera was off, or the first one since boot. Short
+            // drops (camera busy switching modes, BLE hiccup) must not re-apply it
+            if (!everOnline_ || now - lastOnlineMs_ > OFFLINE_RESET_MS) {
+                startupPending_ = true;
+                onlineAtMs_     = now;
+                havePid_        = false;
+            }
+            everOnline_ = true;
+        }
+        lastOnlineMs_ = now;
     }
     wasOnline_ = camOnline;
-    if (camOnline && !startupDone_ && now - onlineAtMs_ >= STARTUP_WAIT_MS) {
-        startupDone_ = true;
-        if (s_.startupPreset >= 0 && s_.startupPreset < s_.presetCount &&
-            !cam.status().isRecording())
+    if (startupPending_ && camOnline && now - onlineAtMs_ >= STARTUP_WAIT_MS) {
+        startupPending_ = false;
+        if (s_.startupPreset >= 0 && s_.startupPreset < s_.presetCount && !st.isRecording())
             load(cam, s_.startupPreset, "startup");
     }
 
+    // --- Follow the camera: a preset picked with the GoPro's buttons ---
+    if (camOnline && st.presetKnown) {
+        if (havePid_ && st.presetId != lastPid_) {
+            const bool ours = pendingIdx_ >= 0 && pendingIdx_ < s_.presetCount &&
+                              s_.presets[pendingIdx_].id == st.presetId;
+            if (!ours) {
+                // Changed on the camera itself: adopt it, cancel anything we had pending
+                pendingIdx_ = -1;
+                int idx     = -1;
+                for (int i = 0; i < s_.presetCount; i++)
+                    if (s_.presets[i].id == st.presetId)
+                        idx = i;
+                Serial.printf("[preset] camera switched itself to %lu (%s)\n",
+                              (unsigned long)st.presetId, idx >= 0 ? s_.presets[idx].name : "not in list");
+                if (idx >= 0) {
+                    flashIdx_  = idx;
+                    flashAtMs_ = now;
+                }
+            }
+        }
+        if (pendingIdx_ >= 0 && pendingIdx_ < s_.presetCount &&
+            s_.presets[pendingIdx_].id == st.presetId)
+            pendingIdx_ = -1;  // confirmed
+        lastPid_ = st.presetId;
+        havePid_ = true;
+    }
+
+    // --- RC switch ---
     if (s_.psAux == 0 || !rc.valid)
         return;
 
@@ -124,6 +168,8 @@ void PresetSwitch::update(const RcState& rc, Camera& cam, bool camOnline) {
     if (first)
         return;
 
+    // Only a switch MOVE sends a preset; a switch left in a position never re-sends it, so
+    // whatever is chosen on the camera's own buttons stays
     if (s_.psMode == 0) {
         const uint8_t act = (z >= 0 && z < 3) ? s_.psStep[z] : 0;
         if (act == 1)
