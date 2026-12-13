@@ -168,6 +168,15 @@ void PresetSwitch::update(const RcState& rc, Camera& cam, bool camOnline) {
     if (first)
         return;
 
+    // Recording on the same AUX (allowed): a move into its record range starts/stops recording,
+    // so it must not also load a preset at the same moment
+    const ModeRange& sh = s_.modes[(int)Func::Shutter];
+    if (s_.opMode == (uint8_t)OpMode::Manual && sh.aux == s_.psAux && v >= sh.rangeMin &&
+        v <= sh.rangeMax) {
+        Serial.println("[preset] position is the Recording range on this AUX - no preset");
+        return;
+    }
+
     // Only a switch MOVE sends a preset; a switch left in a position never re-sends it, so
     // whatever is chosen on the camera's own buttons stays
     if (s_.psMode == 0) {

@@ -262,6 +262,10 @@ function loadPresetConfig() {
     toast("Added - name it under Channels > Presets, then Save");
   });
   $("psm").addEventListener("change", renderPresets);
+  ["psa", "rsrc", "m1aux"].forEach((id) =>
+    $(id).addEventListener("change", updateConflictUi),
+  );
+  updateConflictUi();
   $("psp").addEventListener("change", renderPresets);
   $("padd").addEventListener("click", () => {
     if (P.length >= (cfg.pmax || 8)) {
@@ -728,11 +732,47 @@ function collectConfig() {
 
 async function postSave() {
   const r = await fetch("/save", { method: "POST", body: collectConfig() });
-  if (!r.ok) throw new Error("HTTP " + r.status);
+  if (!r.ok) throw new Error((await r.text()) || "HTTP " + r.status);
   return (await r.text()).trim(); // "ok" or "reboot"
 }
 
+// Two preset functions on one AUX can't work: the second load overrides the first
+function presetConflict() {
+  if (boundType !== GOPRO_TYPE) return "";
+  const psa = +$("psa").value || 0;
+  const cm = $("m1aux") ? +$("m1aux").value || 0 : 0;
+  if (psa && psa === cm)
+    return (
+      "Preset switch and Camera mode both use AUX " +
+      psa +
+      ". Both load a preset, so pick another AUX for one of them."
+    );
+  return "";
+}
+function presetShareInfo() {
+  const psa = +$("psa").value || 0;
+  const rs = $("rsrc").value;
+  if (psa && rs !== "arm" && +rs === psa)
+    return "Recording uses the same AUX: the switch position in its record range starts/stops recording and does not change the preset.";
+  return "";
+}
+function updateConflictUi() {
+  const c = presetConflict();
+  const el = $("psconflict");
+  el.textContent = c || presetShareInfo();
+  el.className = "hint" + (c ? " err" : "");
+  el.hidden = !el.textContent;
+  $("pscard").classList.toggle("conflict", !!c);
+}
+
 async function onSave() {
+  const conflict = presetConflict();
+  if (conflict) {
+    toast("Not saved: 2 presets on one AUX", true);
+    updateConflictUi();
+    $("pscard").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   if (cfg.pins && uartPin("rxpin", cfg.rxd) === uartPin("txpin", cfg.txd)) {
     toast("RX and TX need different pins", true);
     return;
@@ -749,7 +789,7 @@ async function onSave() {
     setDirty(false);
     toast("Saved");
   } catch (e) {
-    toast("Save failed", true);
+    toast(String(e.message || "Save failed").slice(0, 90), true);
   } finally {
     btn.disabled = false;
   }

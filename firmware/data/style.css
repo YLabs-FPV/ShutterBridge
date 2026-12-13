@@ -1061,3 +1061,10 @@ select.full {
 .curp-row button {
   margin-left: auto;
 }
+.hint.err {
+  color: var(--rec);
+  font-weight: 600;
+}
+.ch.conflict {
+  border-color: var(--rec);
+}

@@ -356,6 +356,17 @@ ApiReply WebConfig::handleStatus(const ApiArgs& a) {
 }
 
 ApiReply WebConfig::handleSave(const ApiArgs& a) {
+    // v0.3.2: two preset functions on one AUX can never work (the second overrides the first)
+    if (a.has("psa")) {
+        const int psa = constrain(a.get("psa").toInt(), 0, 14);
+        const int cm  = constrain(a.get("m" + String((int)Func::CameraMode) + "aux").toInt(), 0, 14);
+        const int ct  = a.has("ctype") ? a.get("ctype").toInt() : s_.camType;
+        if (psa != 0 && psa == cm && ct == 2)
+            return ApiReply::text(409, ("Preset switch and Camera mode both use AUX " +
+                                        String(psa) + ": pick another AUX for one of them")
+                                           .c_str());
+    }
+
     // Boot-only fields: snapshot to detect a change that warrants a reboot
     const uint8_t oldCamType = s_.camType;
     const uint8_t oldBoard   = s_.boardVariant;
