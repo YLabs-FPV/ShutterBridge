@@ -134,6 +134,19 @@ void WebConfig::setupOta() {
                 return;
             if (index == 0) {
                 otaOk_ = false;
+                // A previous upload that broke off mid-way is still "running": throw it away,
+                // or this upload gets appended to it and fails with "not enough space"
+                if (Update.isRunning()) {
+                    Serial.println("[ota] discarding an unfinished earlier upload");
+                    Update.abort();
+                }
+                // A dropped connection must not leave a half upload behind either
+                r->onDisconnect([]() {
+                    if (Update.isRunning()) {
+                        Serial.println("[ota] client gone - upload aborted");
+                        Update.abort();
+                    }
+                });
                 Serial.printf("[ota] upload %s\n", filename.c_str());
                 // littlefs.bin -> the web UI filesystem, anything else -> the app
                 const int cmd = filename.indexOf("littlefs") >= 0 ? U_SPIFFS : U_FLASH;
