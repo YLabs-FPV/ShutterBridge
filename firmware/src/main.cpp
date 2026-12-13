@@ -54,6 +54,7 @@ static void applyActions() {
                           (ShutterVideoMode)g_settings.modeSwitchStyle,
                           g_settings.recordStartDelayMs, g_settings.recordStopDelayMs,
                           (OpMode)g_settings.opMode);
+    actions.setReservedAux(g_settings.psAux);
 }
 
 // The camera's BLE stack uses blocking calls (connect, service discovery)

@@ -54,7 +54,9 @@ void ChannelActions::update(const RcState& rc, Camera& cam, bool armed) {
     bool active[FUNC_COUNT];
     for (int i = 0; i < FUNC_COUNT; i++) {
         const ModeRange& m = modes_[i];
-        if (m.aux == 0 || (recOnArm && (Func)i == Func::Shutter)) {
+        if (m.aux == 0 || (recOnArm && (Func)i == Func::Shutter) ||
+            (reservedAux_ != 0 && m.aux == reservedAux_ && (Func)i != Func::Shutter) ||
+            (reservedAux_ != 0 && funcIsPreset((Func)i))) {  // preset switch replaces the groups
             active[i] = false;
         } else {
             const uint16_t v = rc.aux(m.aux);

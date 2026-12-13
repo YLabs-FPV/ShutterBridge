@@ -683,7 +683,9 @@ function collectConfig() {
   for (let i = 0; i < 4; i++) b.set("s" + i, $("s" + i).value);
   cfg.modes.forEach((m, i) => {
     const sel = $("m" + i + "aux");
-    b.set("m" + i + "aux", sel && sel.value !== "auto" ? sel.value : m.aux);
+    // Channels not shown in v0.3.2 (GoPro preset groups) are switched off, so they can't
+    // fire unseen; the preset switch replaces them
+    b.set("m" + i + "aux", sel ? (sel.value !== "auto" ? sel.value : m.aux) : 0);
     b.set("m" + i + "min", m.min);
     b.set("m" + i + "max", m.max);
   });
