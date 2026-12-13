@@ -37,9 +37,15 @@ void OsdRenderer::formatField(OsdField f, const CameraStatus& st, bool online, c
         case OsdField::Battery:
             snprintf(out, n, "CAM %u%%", (unsigned)st.batteryPct);
             break;
-        case OsdField::Mode:
-            snprintf(out, n, "%s", st.mode == CamMode::Photo ? "PHOTO" : "VIDEO");
+        case OsdField::Mode: {
+            // v0.3.2: the active preset's name when it is in the list, else PHOTO / VIDEO
+            const int i = ps_ ? ps_->activeIndex(st) : -1;
+            if (i >= 0 && s_.presets[i].name[0])
+                upperCopy(out, n, s_.presets[i].name);
+            else
+                snprintf(out, n, "%s", st.mode == CamMode::Photo ? "PHOTO" : "VIDEO");
             break;
+        }
         case OsdField::SdFree:
             snprintf(out, n, "%uG", (unsigned)((st.sdFreeMB + 512) / 1024));
             break;

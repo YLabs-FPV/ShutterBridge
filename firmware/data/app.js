@@ -2,7 +2,7 @@ const OSD_FIELDS = [
   "Off",
   "Rec status",
   "Battery %",
-  "Mode",
+  "Mode (preset name)",
   "SD free",
   "Time left",
   "Resolution",
@@ -1077,7 +1077,9 @@ function osdText(k, st) {
     case 2:
       return "CAM " + st.batt + "%";
     case 3:
-      return (st.mode || "").toUpperCase();
+      return pActive >= 0 && P[pActive]
+        ? P[pActive].n.toUpperCase()
+        : (st.mode || "").toUpperCase();
     case 4:
       return Math.round(st.sd / 1024) + "G";
     case 5:
