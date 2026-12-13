@@ -2,7 +2,17 @@
 
 #include <Arduino.h>
 #include <stdio.h>
+#include <ctype.h>
 #include <string.h>
+
+namespace {
+    void upperCopy(char* out, size_t n, const char* in) {
+        size_t i = 0;
+        for (; in[i] && i + 1 < n; i++)
+            out[i] = (char)toupper((unsigned char)in[i]);
+        out[i] = '\0';
+    }
+}  // namespace
 
 void OsdRenderer::formatField(OsdField f, const CameraStatus& st, bool online, char* out,
                               size_t n) {
@@ -27,9 +37,15 @@ void OsdRenderer::formatField(OsdField f, const CameraStatus& st, bool online, c
         case OsdField::Battery:
             snprintf(out, n, "CAM %u%%", (unsigned)st.batteryPct);
             break;
-        case OsdField::Mode:
-            snprintf(out, n, "%s", st.mode == CamMode::Photo ? "PHOTO" : "VIDEO");
+        case OsdField::Mode: {
+            // v0.3.2: the active preset's name when it is in the list, else PHOTO / VIDEO
+            const int i = (ps_ && s_.osdModeName) ? ps_->activeIndex(st) : -1;
+            if (i >= 0 && s_.presets[i].name[0])
+                upperCopy(out, n, s_.presets[i].name);
+            else
+                snprintf(out, n, "%s", st.mode == CamMode::Photo ? "PHOTO" : "VIDEO");
             break;
+        }
         case OsdField::SdFree:
             snprintf(out, n, "%uG", (unsigned)((st.sdFreeMB + 512) / 1024));
             break;
@@ -48,6 +64,13 @@ void OsdRenderer::formatField(OsdField f, const CameraStatus& st, bool online, c
         case OsdField::Fps:
             if (st.fps)
                 snprintf(out, n, "%uFPS", (unsigned)st.fps);
+            break;
+        case OsdField::PresetName:
+            if (ps_) {
+                const int i = ps_->activeIndex(st);
+                if (i >= 0)
+                    upperCopy(out, n, s_.presets[i].name);
+            }
             break;
         case OsdField::Off:
         default:
@@ -70,9 +93,34 @@ void OsdRenderer::update(const CameraStatus& st, bool online) {
         forceAll       = true;
     }
 
+    // Preset flash: for ~2 s after a switch, the Mode slot (else the first used slot that
+    // isn't already a Preset name slot) shows the new preset name
+    int         flashSlot = -1;
+    const char* flash     = (ps_ && online) ? ps_->flashName() : "";
+    if (flash[0]) {
+        bool hasNameSlot = false;
+        for (uint8_t i = 0; i < 4; i++)
+            if (s_.osdSlot[i] == OsdField::PresetName)
+                hasNameSlot = true;
+        if (!hasNameSlot) {
+            for (uint8_t i = 0; i < 4 && flashSlot < 0; i++)
+                if (s_.osdSlot[i] == OsdField::Mode)
+                    flashSlot = i;
+            for (uint8_t i = 0; i < 4 && flashSlot < 0; i++)
+                if (s_.osdSlot[i] != OsdField::Off && s_.osdSlot[i] != OsdField::RecStatus)
+                    flashSlot = i;
+        }
+    }
+
     for (uint8_t slot = 0; slot < 4; slot++) {
         char buf[32];
-        formatField(s_.osdSlot[slot], st, online, buf, sizeof(buf));
+        if (slot == flashSlot) {
+            char name[20];
+            upperCopy(name, sizeof(name), flash);
+            snprintf(buf, sizeof(buf), ">%s<", name);
+        } else {
+            formatField(s_.osdSlot[slot], st, online, buf, sizeof(buf));
+        }
         if (buf[0] == '\0') {
             buf[0] = ' ';
             buf[1] = '\0';

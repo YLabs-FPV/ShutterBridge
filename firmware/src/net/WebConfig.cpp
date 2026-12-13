@@ -5,6 +5,8 @@
 #include <ESPmDNS.h>
 #include <LittleFS.h>
 #include <NimBLEDevice.h>
+#include <Update.h>
+#include <esp_ota_ops.h>
 #include <WiFi.h>
 #include <esp_coexist.h>
 
@@ -31,6 +33,7 @@ namespace {
         if (colon >= 0)
             host.remove(colon);
         return host.isEmpty() || host == kApIp.toString() ||
+               (WiFi.status() == WL_CONNECTED && host == WiFi.localIP().toString()) ||
                host.equalsIgnoreCase("shutterbridge.local");
     }
 
@@ -85,6 +88,8 @@ void WebConfig::begin() {
                    [this, h](AsyncWebServerRequest* r) { defer(r, h); });
     }
 
+    setupOta();
+
     server_.serveStatic("/", LittleFS, "/")
         .setDefaultFile("index.html")
         .setCacheControl("no-cache")
@@ -92,7 +97,7 @@ void WebConfig::begin() {
     // Captive portal: every name resolves here, so OS connectivity probes (and any other
     // foreign-host request) get redirected to the UI
     server_.onNotFound([](AsyncWebServerRequest* r) {
-        if (!isOwnHost(r)) {
+        if (!isOwnHost(r) && r->client()->localIP() == kApIp) {
             r->redirect(String("http://") + kApIp.toString() + "/");
             return;
         }
@@ -101,8 +106,69 @@ void WebConfig::begin() {
     routesSet_ = true;
 }
 
+namespace {
+    bool otaAvailable() {
+        return esp_ota_get_next_update_partition(nullptr) != nullptr;
+    }
+}  // namespace
+
+void WebConfig::setupOta() {
+    server_.on(
+        "/update", HTTP_POST,
+        [this](AsyncWebServerRequest* r) {
+            if (!otaAvailable()) {
+                r->send(409, "text/plain", "no OTA partition - flash over USB");
+                return;
+            }
+            const bool ok = otaOk_ && !Update.hasError();
+            r->send(ok ? 200 : 500, "text/plain", ok ? "ok" : Update.errorString());
+            if (ok) {
+                rebootAtMs_ = millis() + 800;  // let the reply flush, then boot the new image
+                if (!rebootAtMs_)
+                    rebootAtMs_ = 1;
+            }
+        },
+        [this](AsyncWebServerRequest* r, const String& filename, size_t index, uint8_t* data,
+               size_t len, bool final) {
+            if (!otaAvailable())
+                return;
+            if (index == 0) {
+                otaOk_ = false;
+                // A previous upload that broke off mid-way is still "running": throw it away,
+                // or this upload gets appended to it and fails with "not enough space"
+                if (Update.isRunning()) {
+                    Serial.println("[ota] discarding an unfinished earlier upload");
+                    Update.abort();
+                }
+                // A dropped connection must not leave a half upload behind either
+                r->onDisconnect([]() {
+                    if (Update.isRunning()) {
+                        Serial.println("[ota] client gone - upload aborted");
+                        Update.abort();
+                    }
+                });
+                Serial.printf("[ota] upload %s\n", filename.c_str());
+                // littlefs.bin -> the web UI filesystem, anything else -> the app
+                const int cmd = filename.indexOf("littlefs") >= 0 ? U_SPIFFS : U_FLASH;
+                if (!Update.begin(UPDATE_SIZE_UNKNOWN, cmd))
+                    Update.printError(Serial);
+            }
+            if (Update.isRunning() && len && Update.write(data, len) != len)
+                Update.printError(Serial);
+            if (final) {
+                if (Update.end(true)) {
+                    otaOk_ = true;
+                    Serial.printf("[ota] done, %u bytes\n", (unsigned)(index + len));
+                } else {
+                    Update.printError(Serial);
+                }
+            }
+        });
+}
+
 void WebConfig::startAp() {
-    WiFi.mode(WIFI_AP);
+    const bool sta = s_.staSsid[0] != '\0';
+    WiFi.mode(sta ? WIFI_AP_STA : WIFI_AP);
 #ifdef WIFI_AP_TX_POWER
     WiFi.setTxPower(WIFI_AP_TX_POWER);
 #endif
@@ -110,6 +176,13 @@ void WebConfig::startAp() {
     const char* pass = (strlen(s_.apPass) >= 8) ? s_.apPass : nullptr;  // else open
     if (!WiFi.softAP(s_.apSsid, pass))
         Serial.println("[web] softAP start failed");
+    if (sta) {
+        // Join the home network too; the AP follows the router's channel (radio limitation)
+        WiFi.setHostname("shutterbridge");
+        WiFi.setAutoReconnect(true);
+        WiFi.begin(s_.staSsid, strlen(s_.staPass) ? s_.staPass : nullptr);
+        Serial.printf("[web] joining home Wi-Fi \"%s\"\n", s_.staSsid);
+    }
     // IMPORTANT: do NOT disable Wi-Fi modem sleep (WiFi.setSleep(false)/WIFI_PS_NONE) here.
     // Wi-Fi/BLE coexistence requires modem sleep to stay on - it's the mechanism that hands
     // the shared antenna between the two stacks. Forcing it off starves Wi-Fi (page times out)
@@ -213,6 +286,8 @@ ApiReply WebConfig::handleConfig(const ApiArgs& a) {
     doc["ctype"] = s_.camType;
     doc["mac"]   = s_.camMac;
     doc["ssid"]  = s_.apSsid;
+    doc["hssid"] = s_.staSsid;
+    doc["hpass"] = s_.staPass;
     doc["pass"]  = s_.apPass;
     doc["dis"]   = s_.webuiDisarmedOnly;
     doc["ble"]   = s_.bleTxPower;        // 0 low, 1 med, 2 high
@@ -224,6 +299,29 @@ ApiReply WebConfig::handleConfig(const ApiArgs& a) {
     doc["clk"]   = s_.clockSync;  // sync camera clock from FC GPS time
     doc["wake"]  = s_.autoWake;   // wake a powered-off camera on boot
     doc["fw"]    = FW_VERSION;
+    doc["ota"]   = otaAvailable() ? 1 : 0;
+
+    // v0.3.2 presets + preset switch
+    JsonArray pl = doc["presets"].to<JsonArray>();
+    for (int i = 0; i < s_.presetCount; i++) {
+        JsonObject o = pl.add<JsonObject>();
+        o["n"]       = s_.presets[i].name;
+        o["id"]      = s_.presets[i].id;
+    }
+    doc["pmax"] = Settings::MAX_PRESETS;
+    doc["pst"]  = s_.startupPreset;
+    doc["psa"]  = s_.psAux;
+    doc["psm"]  = s_.psMode;
+    doc["psw"]  = s_.psWrap;
+    doc["psp"]  = s_.psPositions;
+    doc["opf"]  = s_.osdPresetFlash;
+    doc["omn"]  = s_.osdModeName;
+    JsonArray pss = doc["pss"].to<JsonArray>();
+    for (int i = 0; i < 3; i++)
+        pss.add(s_.psStep[i]);
+    JsonArray psf = doc["psf"].to<JsonArray>();
+    for (int i = 0; i < 6; i++)
+        psf.add(s_.psFixed[i]);
     doc["board"] = boardId();  // variant running now (resolved at boot)
     if (boardHasVariants())
         doc["bvar"] = s_.boardVariant;  // saved choice, 0 = auto
@@ -262,10 +360,16 @@ ApiReply WebConfig::handleStatus(const ApiArgs& a) {
         doc["sd"]             = s.sdFreeMB;
         doc["batt"]           = s.batteryPct;
         doc["paired"]         = s.paired ? 1 : 0;
+        doc["pidx"]           = (online && presets_) ? presets_->activeIndex(s) : -1;
+        if (s.presetKnown)
+            doc["pid"] = s.presetId;
     } else {
         doc["online"] = 0;
     }
     doc["aux1"]  = rc_ ? rc_->aux(1) : 0;
+    // Home Wi-Fi: "" = off, else the IP or "connecting"
+    if (s_.staSsid[0])
+        doc["home"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("connecting");
     doc["armed"] = lastArmed_ ? 1 : 0;
 
     JsonArray ch = doc["ch"].to<JsonArray>();
@@ -279,6 +383,17 @@ ApiReply WebConfig::handleStatus(const ApiArgs& a) {
 }
 
 ApiReply WebConfig::handleSave(const ApiArgs& a) {
+    // v0.3.2: two preset functions on one AUX can never work (the second overrides the first)
+    if (a.has("psa")) {
+        const int psa = constrain(a.get("psa").toInt(), 0, 14);
+        const int cm  = constrain(a.get("m" + String((int)Func::CameraMode) + "aux").toInt(), 0, 14);
+        const int ct  = a.has("ctype") ? a.get("ctype").toInt() : s_.camType;
+        if (psa != 0 && psa == cm && ct == 2)
+            return ApiReply::text(409, ("Preset switch and Camera mode both use AUX " +
+                                        String(psa) + ": pick another AUX for one of them")
+                                           .c_str());
+    }
+
     // Boot-only fields: snapshot to detect a change that warrants a reboot
     const uint8_t oldCamType = s_.camType;
     const uint8_t oldBoard   = s_.boardVariant;
@@ -287,6 +402,10 @@ ApiReply WebConfig::handleSave(const ApiArgs& a) {
     char          oldMac[sizeof(s_.camMac)];
     char          oldSsid[sizeof(s_.apSsid)];
     char          oldPass[sizeof(s_.apPass)];
+    char          oldHs[sizeof(s_.staSsid)];
+    char          oldHp[sizeof(s_.staPass)];
+    strncpy(oldHs, s_.staSsid, sizeof(oldHs));
+    strncpy(oldHp, s_.staPass, sizeof(oldHp));
     strncpy(oldMac, s_.camMac, sizeof(oldMac));
     strncpy(oldSsid, s_.apSsid, sizeof(oldSsid));
     strncpy(oldPass, s_.apPass, sizeof(oldPass));
@@ -323,6 +442,10 @@ ApiReply WebConfig::handleSave(const ApiArgs& a) {
     setStr(s_.camMac, sizeof(s_.camMac), a.get("mac"));
     setStr(s_.apSsid, sizeof(s_.apSsid), a.get("ssid"));
     setStr(s_.apPass, sizeof(s_.apPass), a.get("pass"));
+    if (a.has("hssid")) {
+        setStr(s_.staSsid, sizeof(s_.staSsid), a.get("hssid"));
+        setStr(s_.staPass, sizeof(s_.staPass), a.get("hpass"));
+    }
     s_.webuiDisarmedOnly = a.has("dis") ? 1 : 0;
     s_.bleTxPower        = (uint8_t)constrain(a.get("ble").toInt(), 0, 2);
     if (boardHasVariants() && a.has("bvar"))
@@ -338,6 +461,36 @@ ApiReply WebConfig::handleSave(const ApiArgs& a) {
             s_.fcRxPin = s_.fcTxPin = -1;
     }
 
+    // v0.3.2 presets (only when the client sends them; older clients leave them untouched)
+    if (a.has("pc")) {
+        const int n    = constrain(a.get("pc").toInt(), 0, Settings::MAX_PRESETS);
+        s_.presetCount = 0;
+        for (int i = 0; i < n; i++) {
+            const String   v  = a.get("pi" + String(i));
+            const uint32_t id = (uint32_t)strtoul(v.c_str(), nullptr, 0);  // 0x.. or decimal
+            Settings::Preset& p = s_.presets[s_.presetCount++];
+            setStr(p.name, sizeof(p.name), a.get("pn" + String(i)));
+            p.id = id;
+        }
+        for (int i = s_.presetCount; i < Settings::MAX_PRESETS; i++)
+            s_.presets[i] = Settings::Preset();
+        const int st     = a.get("pst").toInt();
+        s_.startupPreset = (a.has("pst") && st >= 0 && st < s_.presetCount) ? (int8_t)st : -1;
+        s_.psAux         = (uint8_t)constrain(a.get("psa").toInt(), 0, 14);
+        s_.psMode        = (uint8_t)constrain(a.get("psm").toInt(), 0, 1);
+        s_.psWrap        = a.has("psw") ? 1 : 0;
+        s_.psPositions   = a.get("psp").toInt() == 6 ? 6 : 3;
+        for (int i = 0; i < 3; i++)
+            s_.psStep[i] = (uint8_t)constrain(a.get("pss" + String(i)).toInt(), 0, 2);
+        for (int i = 0; i < 6; i++) {
+            const String k = "psf" + String(i);
+            const int    v = a.has(k) ? a.get(k).toInt() : -1;
+            s_.psFixed[i]  = (v >= 0 && v < s_.presetCount) ? (int8_t)v : -1;
+        }
+        s_.osdPresetFlash = a.has("opf") ? 1 : 0;
+        s_.osdModeName    = a.has("omn") ? 1 : 0;
+    }
+
     s_.save();
     dirty_ = true;
 
@@ -346,7 +499,9 @@ ApiReply WebConfig::handleSave(const ApiArgs& a) {
                             s_.fcRxPin != oldRx || s_.fcTxPin != oldTx ||
                             strncmp(s_.camMac, oldMac, sizeof(oldMac)) != 0 ||
                             strncmp(s_.apSsid, oldSsid, sizeof(oldSsid)) != 0 ||
-                            strncmp(s_.apPass, oldPass, sizeof(oldPass)) != 0;
+                            strncmp(s_.apPass, oldPass, sizeof(oldPass)) != 0 ||
+                            strncmp(s_.staSsid, oldHs, sizeof(oldHs)) != 0 ||
+                            strncmp(s_.staPass, oldHp, sizeof(oldHp)) != 0;
     if (needReboot) {
         rebootAtMs_ = millis() + 600;
         if (!rebootAtMs_)
@@ -451,7 +606,13 @@ ApiReply WebConfig::handlePreset(const ApiArgs& a) {
     if (!camera_->isConnected())
         return ApiReply::text(409, "camera offline");
     bool ok = false;
-    if (a.has("group")) {
+    if (a.has("idx")) {
+        if (!presets_)
+            return ApiReply::text(400, "no preset list");
+        if (camStatus_ && camStatus_->isRecording())
+            return ApiReply::text(409, "recording");
+        ok = presets_->load(*camera_, a.get("idx").toInt(), "web");
+    } else if (a.has("group")) {
         const int g = a.get("group").toInt();
         if (g >= 0 && g <= 2)
             ok = camera_->loadPresetGroup((PresetGroup)g);

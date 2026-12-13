@@ -12,6 +12,9 @@
       <header>
         <h1>ShutterBridge</h1>
         <span id="ver" class="pill">v-</span>
+        <span id="hconn" class="pill">connecting</span>
+        <span id="actp" class="pill ok" hidden>Active preset: <b id="actpn">-</b></span>
+        <span id="recpill" class="pill">Not recording</span>
       </header>
 
       <nav class="tabs" id="tabs">
@@ -24,6 +27,7 @@
       <!-- ===== Camera ===== -->
       <section class="panel" id="tab-camera">
         <div class="card">
+          <h2>Status</h2>
           <div class="rec" id="rec"><span class="dot"></span>REC</div>
           <div class="live">
             <div class="stat">
@@ -102,6 +106,29 @@
           </div>
           <div id="presetctl" hidden>
             <div class="row">
+              <label>Your presets</label>
+              <div class="ctl btns" id="pbtns"></div>
+            </div>
+            <p class="hint">
+              Tap a preset to load it on the camera now (same list as Channels
+              &gt; Presets).
+            </p>
+            <div class="curp" id="curp">
+              <div class="mode-vals">Current preset on the camera</div>
+              <div class="curp-row">
+                <span class="curp-id" id="curpid">-</span>
+                <span class="curp-name" id="curpname"></span>
+                <button type="button" id="curpadd" hidden>+ Add to my presets</button>
+              </div>
+              <p class="hint">
+                Pick a preset on the GoPro itself and its ID shows up here. Tap
+                "Add" to put it in your list, then name it under Channels &gt;
+                Presets and Save.
+              </p>
+            </div>
+            <details class="adv">
+              <summary>Advanced: preset group / load preset by ID</summary>
+            <div class="row">
               <label>Preset group</label>
               <div class="ctl btns">
                 <button type="button" class="preset" data-group="0">
@@ -115,73 +142,99 @@
                 </button>
               </div>
             </div>
-            <div class="row">
-              <label>Preset by ID</label>
-              <div class="ctl split">
-                <input
-                  id="presetid"
-                  placeholder="0x00000000"
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck="false"
-                />
-                <button type="button" id="presetload">Load</button>
+              <div class="row">
+                <label>Preset by ID</label>
+                <div class="ctl split">
+                  <input
+                    id="presetid"
+                    placeholder="0x00000000"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                  />
+                  <button type="button" id="presetload">Load</button>
+                </div>
               </div>
-            </div>
+            </details>
           </div>
         </div>
       </section>
 
       <!-- ===== Channels ===== -->
       <section class="panel" id="tab-channels" hidden>
-        <div class="card">
-          <h2>Recording</h2>
-          <div class="row">
-            <label>Mode</label>
-            <div class="ctl">
-              <select id="op">
-                <option value="1">Record on arm</option>
-                <option value="0">Manual</option>
-              </select>
-            </div>
-          </div>
-          <div class="row">
-            <label>Record start delay</label>
-            <div class="ctl unit">
-              <input
-                id="rdly"
-                type="number"
-                inputmode="numeric"
-                min="0"
-                max="60000"
-                step="100"
-              />
-              <span>ms</span>
-            </div>
-          </div>
-          <div class="row">
-            <label>Record stop delay</label>
-            <div class="ctl unit">
-              <input
-                id="sdly"
-                type="number"
-                inputmode="numeric"
-                min="0"
-                max="60000"
-                step="100"
-              />
-              <span>ms</span>
-            </div>
-          </div>
-          <p class="hint" id="ophint"></p>
-        </div>
         <div class="card" id="funccard">
           <h2>Channels</h2>
           <p class="hint">
-            Pick an AUX channel and drag its range. The function is active while
-            the channel sits inside the range. The green mark is the live value.
+            Every function is one channel. Pick the source per channel (AUX 1 to
+            AUX 14). The green mark is the live value.
           </p>
+
+          <div class="ch isnew" id="recch">
+            <div class="chhead">
+              <span class="name"><span class="recdot"></span>Recording</span>
+              <select id="rsrc"></select>
+            </div>
+            <div id="rauxbox" hidden>
+              <div id="shutterslot"></div>
+            </div>
+            <div class="mode-vals">Start delay / stop delay (ms)</div>
+            <div class="row2">
+              <input id="rdly" type="number" inputmode="numeric" min="0" max="60000" step="100" />
+              <input id="sdly" type="number" inputmode="numeric" min="0" max="60000" step="100" />
+            </div>
+            <p class="hint" id="ophint"></p>
+          </div>
+
           <div id="modes"></div>
+
+          <div class="ch isnew" id="pscard" hidden>
+            <div class="chhead">
+              <span class="name">Preset switch <span class="new">NEW</span></span>
+              <select id="psa"></select>
+            </div>
+            <select id="psm" class="full">
+              <option value="0">Step (◀ previous / next ▶)</option>
+              <option value="1">Fixed (position = preset)</option>
+            </select>
+            <div id="psstep">
+              <div class="posgrid">
+                <span>Low</span><select id="pss0"></select>
+                <span>Center</span><select id="pss1"></select>
+                <span>High</span><select id="pss2"></select>
+              </div>
+              <label class="sw"><input type="checkbox" id="psw" /> Wrap around (after the last preset back to the first)</label>
+            </div>
+            <div id="psfixed" hidden>
+              <div class="posgrid">
+                <span>Switch type</span>
+                <select id="psp">
+                  <option value="3">3-position</option>
+                  <option value="6">6-position</option>
+                </select>
+              </div>
+              <div class="posgrid" id="psfmap"></div>
+            </div>
+            <p class="hint" id="psconflict" hidden></p>
+            <div class="zones" id="pszones"></div>
+            <div class="chips" id="pschips"></div>
+            <p class="hint">Ignored while the camera records. Green chip = active preset.</p>
+          </div>
+        </div>
+
+        <div class="card" id="plistcard" hidden>
+          <h2>Presets</h2>
+          <p class="hint">
+            Drag ⠿ up/down to change the order (= order of the Preset switch).
+            Tick "startup" or drag ⠿ into the box below to make it the startup
+            preset. ID in hex (0x00190000) or decimal (1638400).
+          </p>
+          <ul class="plist" id="plist"></ul>
+          <button type="button" id="padd">+ Add preset</button>
+          <div class="startbox" id="startbox"></div>
+          <p class="hint">
+            When the GoPro powers on and connects, ShutterBridge first loads
+            this preset. Empty = keep whatever the camera had.
+          </p>
         </div>
       </section>
 
@@ -194,11 +247,39 @@
             below.
           </p>
           <div id="osd"></div>
+          <label class="sw"><input type="checkbox" id="omn" /> Mode slot shows the preset name instead of VIDEO <span class="new">NEW</span></label>
+          <label class="sw"><input type="checkbox" id="opf" /> Show the new preset name for 2 s after switching <span class="new">NEW</span></label>
+                    <p class="hint">
+            Show the new preset name for 2 s after switching (GoPro). Uses the
+            Mode slot, or another used slot, unless a slot already shows
+            Preset name.
+          </p>
+          <div class="osdprev" id="osdprev"></div>
+          <p class="hint">Preview with live camera values: rough idea of how it looks in your goggles.</p>
         </div>
       </section>
 
       <!-- ===== System ===== -->
       <section class="panel" id="tab-system" hidden>
+        <div class="card" id="fwcard">
+          <h2>Firmware update</h2>
+          <p class="hint" id="fwinfo"></p>
+          <div id="fwctl">
+            <div class="row">
+              <label>Firmware file</label>
+              <div class="ctl split">
+                <input type="file" id="fwfile" accept=".bin" />
+                <button type="button" id="fwgo">Update</button>
+              </div>
+            </div>
+            <div class="fwbar"><span id="fwbar"></span></div>
+          </div>
+          <p class="hint" id="fwmsg">
+            Upload firmware.bin (the app) and/or littlefs.bin (the web pages),
+            one at a time. Settings are kept. The bridge reboots after each
+            file.
+          </p>
+        </div>
         <div class="card">
           <h2>Wi-Fi</h2>
           <div class="row">
@@ -245,6 +326,28 @@
           <p class="hint">
             Changing the Wi-Fi name or password needs a reboot.
           </p>
+        </div>
+        <div class="card">
+          <h2>Home Wi-Fi <span class="new">NEW</span></h2>
+          <p class="hint">
+            Optional: also join your own Wi-Fi, so you can open this page from
+            any device at home at <b>http://shutterbridge.local</b> without
+            switching networks. The ShutterBridge Wi-Fi stays on for the field.
+          </p>
+          <div class="row">
+            <label>Network name</label>
+            <div class="ctl">
+              <input id="hssid" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="empty = off" />
+            </div>
+          </div>
+          <div class="row">
+            <label>Password</label>
+            <div class="ctl pwd">
+              <input id="hpass" type="password" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false" />
+              <button type="button" id="hpasstog" class="pwd-tog">Show</button>
+            </div>
+          </div>
+          <p class="hint" id="homestat"></p>
         </div>
         <div class="card">
           <h2>Bluetooth</h2>

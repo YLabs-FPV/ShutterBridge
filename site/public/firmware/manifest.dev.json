@@ -23,7 +23,7 @@
         { "path": "esp32c3-supermini/partitions.bin", "offset": 32768 },
         { "path": "esp32c3-supermini/boot_app0.bin", "offset": 57344 },
         { "path": "esp32c3-supermini/firmware.bin", "offset": 65536 },
-        { "path": "esp32c3-supermini/littlefs.bin", "offset": 3211264 }
+        { "path": "esp32c3-supermini/littlefs.bin", "offset": 3997696 }
       ]
     }
   ]
