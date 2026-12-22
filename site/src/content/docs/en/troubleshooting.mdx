@@ -48,6 +48,10 @@ couple of seconds). Brief dropouts usually mean range or interference.
   down - disarm and it comes back.
 - **Connected but page won't load.** Open `http://10.0.0.1` explicitly, and when
   your phone warns "no internet", choose to stay connected.
+- **Page won't load on Android.** Recent Android versions require the **Nearby
+  devices** permission before an app can reach devices on the local network. If your
+  browser never asked for it, allow it under Settings > Apps > your browser >
+  Permissions, or try a different browser.
 - **Page is blank or broken.** The web UI lives on the filesystem image. Re-flash
   with the [web flasher](/flash) - it writes the filesystem too, so a normal flash
   restores it.
