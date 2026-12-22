@@ -24,8 +24,12 @@ class ChannelActions {
 
     enum PendingRec : uint8_t { REC_NONE, REC_START, REC_STOP };
     void       scheduleRec(Camera& cam, bool start);
+    void       runPending(Camera& cam);
     uint16_t   startDelayMs_ = 0;
     uint16_t   stopDelayMs_  = 0;
     PendingRec pendingRec_   = REC_NONE;
     uint32_t   pendingAtMs_  = 0;
+    bool       startIfIdle_  = false;  // skip the queued start if already recording
+
+    static constexpr uint32_t kStartRetryMs = 250;
 };
