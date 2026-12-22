@@ -17,6 +17,7 @@ class DjiOsmoCamera : public Camera {
     bool                startRecord() override;
     bool                stopRecord() override;
     bool                takePhoto() override;
+    bool                canRecord() const override;
     bool                setMode(CamMode mode) override;
     const CameraStatus& status() const override {
         return status_;

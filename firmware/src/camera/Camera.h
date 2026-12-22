@@ -51,6 +51,8 @@ class Camera {
     virtual bool startRecord() = 0;
     virtual bool stopRecord()  = 0;
     virtual bool takePhoto()   = 0;
+    // Awake, reporting status and accepting a record command
+    virtual bool canRecord() const = 0;
 
     // Preset switching (GoPro only)
     virtual bool supportsPresets() const {

@@ -275,6 +275,10 @@ bool DjiOsmoCamera::writeCmd(uint8_t cmdSet, uint8_t cmdId, const uint8_t* paylo
     return writeRaw(frame.data(), frame.size());
 }
 
+// A camera being woken reports a shooting mode before it is really up, so wait for the wake ack
+bool DjiOsmoCamera::canRecord() const {
+    return connected_ && status_.lastUpdateMs != 0 && status_.ready && (!waking_ || wakeAccepted_);
+}
 bool DjiOsmoCamera::startRecord() {
     if (!status_.ready) {  // asleep/standby: commanding it now wakes it erratically
         Serial.println("[dji] startRecord ignored - camera not in a shooting mode");
