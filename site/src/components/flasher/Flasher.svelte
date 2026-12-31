@@ -116,6 +116,7 @@
   let state: State = "checking";
   let manifest: Manifest | null = null;
   let versions: FirmwareVersion[] = [];
+  let testBuild = false;
   let detectedBoard: Board | null = null;
   let matchedVersions: FirmwareVersion[] = [];
   let selected = 0;
@@ -180,6 +181,7 @@
         if (res.ok) {
           manifest = await res.json();
           versions = normalize(manifest!);
+          testBuild = !!override && versions.length > 0;
         }
       } catch {}
     } else if (repo) {
@@ -417,6 +419,30 @@
       </div>
     </div>
   {:else}
+    {#if testBuild}
+      <div
+        role="alert"
+        class="mb-6 flex items-start gap-3 rounded-xl bg-[rgba(var(--color-accent),0.1)] border border-[rgba(var(--color-accent),0.25)] p-4"
+      >
+        <AlertTriangle
+          class="w-5 h-5 mt-0.5 shrink-0 text-[rgb(var(--color-accent))]"
+        />
+        <div class="text-sm">
+          <p class="font-semibold text-[rgb(var(--color-accent))]">
+            {t("testTitle", { version: versions[0].version })}
+          </p>
+          <p class="mt-1 text-[rgb(var(--color-text-muted))]">
+            {t("testBody")}
+          </p>
+          <a
+            href={location.pathname}
+            class="mt-2 inline-block underline text-[rgb(var(--color-text))]"
+          >
+            {t("testRelease")}
+          </a>
+        </div>
+      </div>
+    {/if}
     <div class="flex flex-col items-center text-center">
       <div
         class="flex items-center justify-center w-14 h-14 rounded-2xl bg-[rgba(var(--color-primary),0.1)] text-[rgb(var(--color-primary))]"

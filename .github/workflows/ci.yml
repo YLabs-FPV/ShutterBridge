@@ -61,6 +61,16 @@ jobs:
       - name: Install PlatformIO
         run: pip install --upgrade platformio
 
+      # Test builds report e.g. 0.3.1-pr50.abc1234 so they can't be mistaken for a release
+      - name: Tag test build version
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          sed -i -E "s/(#define FW_VERSION \"[^\"]+)\"/\1-pr${PR}.${SHA::7}\"/" firmware/src/config.h
+          grep -F -- "-pr${PR}.${SHA::7}" firmware/src/config.h
+
       - name: Build firmware
         working-directory: firmware
         run: pio run -e ${{ matrix.env }}
@@ -69,10 +79,37 @@ jobs:
         working-directory: firmware
         run: pio run -e ${{ matrix.env }} -t buildfs
 
+      - name: Collect flashable images
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          BUILD="firmware/.pio/build/${{ matrix.env }}"
+          BOOT_APP0=$(find ~/.platformio/packages/framework-arduinoespressif32/tools/partitions -name boot_app0.bin | head -n1)
+          mkdir -p dist
+          cp "$BUILD"/{bootloader,partitions,firmware,littlefs}.bin "$BOOT_APP0" dist/
+          ls -l dist
+
+      - name: Upload artifact
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.env }}
+          path: dist/*.bin
+          if-no-files-found: error
+          retention-days: 14
+
   site:
     name: Build site
-    needs: changes
-    if: ${{ needs.changes.outputs.site == 'true' }}
+    needs: [changes, firmware]
+    # Also runs for firmware-only PRs from this repo, to host the test build next to the web flasher
+    if: >-
+      ${{ !cancelled() && needs.changes.result == 'success' && (
+        needs.changes.outputs.site == 'true' || (
+          needs.firmware.result == 'success' &&
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        )
+      ) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -99,6 +136,32 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Download test firmware
+        if: ${{ github.event_name == 'pull_request' && needs.firmware.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          path: ${{ runner.temp }}/firmware
+
+      - name: Add test firmware to the site
+        if: ${{ github.event_name == 'pull_request' && needs.firmware.result == 'success' }}
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          for dir in "$RUNNER_TEMP"/firmware/firmware-*; do
+            board=$(basename "$dir")
+            board=${board#firmware-}
+            mkdir -p "public/firmware/$board"
+            cp "$dir"/*.bin "public/firmware/$board/"
+          done
+          jq --arg version "PR #$PR @ ${SHA::7}" '.versions[].version = $version' \
+            public/firmware/manifest.dev.json > public/firmware/manifest.pr.json
+          for part in $(jq -r '.versions[].parts[].path' public/firmware/manifest.pr.json); do
+            test -s "public/firmware/$part" || { echo "::error::missing $part"; exit 1; }
+          done
+
       - name: Build
         run: pnpm build
 
@@ -116,11 +179,35 @@ jobs:
           URL=$(jq -r 'select(.type == "version-upload") | .preview_alias_url // .preview_url' "$WRANGLER_OUTPUT_FILE_PATH")
           echo "url=$URL" >> "$GITHUB_OUTPUT"
 
+      - name: Compose preview comment
+        id: comment
+        if: ${{ steps.preview.outputs.url }}
+        env:
+          URL: ${{ steps.preview.outputs.url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          FIRMWARE: ${{ needs.firmware.result }}
+        run: |
+          {
+            echo "body<<COMMENT_EOF"
+            echo "Site preview: $URL"
+            echo "Commit: $SHA"
+            if [ "$FIRMWARE" = success ]; then
+              echo
+              echo "**Test firmware:** [flash this PR from your browser](${URL%/}/flash?manifest=/firmware/manifest.pr.json) (desktop Chrome or Edge)"
+              echo
+              echo "> [!WARNING]"
+              echo "> This is an automatic test build, not a release. It may be unstable, so use it at your own risk and test it on the bench before flying."
+              echo "> To go back, flash the latest release from the [regular flasher](https://shutterbridge.yarosfpv.com/flash). Your settings may be reset."
+            elif [ "$FIRMWARE" = failure ]; then
+              echo
+              echo "The firmware build failed, so there is no test firmware for this commit."
+            fi
+            echo "COMMENT_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Comment preview URL
         if: ${{ steps.preview.outputs.url }}
         uses: marocchino/sticky-pull-request-comment@v2
         with:
           header: site-preview
-          message: |
-            Site preview: ${{ steps.preview.outputs.url }}
-            Commit: ${{ github.event.pull_request.head.sha }}
+          message: ${{ steps.comment.outputs.body }}
