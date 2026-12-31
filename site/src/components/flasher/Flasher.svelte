@@ -19,7 +19,9 @@
   export let strings: Record<string, string> = {};
 
   const t = (key: string, vars: Record<string, string | number> = {}) =>
-    (strings[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+    (strings[key] ?? key).replace(/\{(\w+)\}/g, (_, k) =>
+      String(vars[k] ?? ""),
+    );
 
   // id must match the PlatformIO env name
   // chipFamily must match esptool-js's ESPLoader chip
@@ -152,6 +154,15 @@
     );
   }
 
+  function sameOriginUrl(path: string, base = location.href): string | null {
+    try {
+      const url = new URL(path, base);
+      return url.origin === location.origin ? url.href : null;
+    } catch {
+      return null;
+    }
+  }
+
   onMount(async () => {
     if (!("serial" in navigator)) {
       state = "unsupported";
@@ -159,7 +170,7 @@
     }
 
     const param = new URLSearchParams(location.search).get("manifest");
-    const override = param && param.startsWith("/") ? param : null;
+    const override = param ? sameOriginUrl(param) : null;
 
     if (override || isDevHost()) {
       // Local manifest: only in dev, or when an explicit override is given.
@@ -251,15 +262,18 @@
   }
 
   async function loadParts(parts: Part[]) {
-    const manifestAbs = new URL(manifestUrl, location.href);
+    const manifestAbs = new URL(manifestUrl, location.href).href;
     const files = [];
     for (const part of parts) {
-      const url = new URL(part.path, manifestAbs);
+      const url = sameOriginUrl(part.path, manifestAbs);
+      if (!url) {
+        throw new Error(
+          t("errFetch", { path: part.path, status: "cross-origin" }),
+        );
+      }
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) {
-        throw new Error(
-          t("errFetch", { path: part.path, status: res.status }),
-        );
+        throw new Error(t("errFetch", { path: part.path, status: res.status }));
       }
       const data = new Uint8Array(await res.arrayBuffer());
       files.push({ data, address: part.offset });
@@ -284,8 +298,7 @@
 
       const chipFamily = esploader.chip.CHIP_NAME;
       const board = BOARDS.find((b) => b.chipFamily === chipFamily);
-      if (!board)
-        throw new Error(t("errUnknownChip", { chip: chipFamily }));
+      if (!board) throw new Error(t("errUnknownChip", { chip: chipFamily }));
 
       matchedVersions = versions.filter((v) => v.board === board.id);
       if (!matchedVersions.length) {
@@ -461,15 +474,21 @@
           <div class="text-sm space-y-2">
             <dl class="space-y-2">
               <div>
-                <dt class="text-[rgb(var(--color-text-muted))]">{t("network")}</dt>
+                <dt class="text-[rgb(var(--color-text-muted))]">
+                  {t("network")}
+                </dt>
                 <dd><code>{AP_SSID}</code></dd>
               </div>
               <div>
-                <dt class="text-[rgb(var(--color-text-muted))]">{t("password")}</dt>
+                <dt class="text-[rgb(var(--color-text-muted))]">
+                  {t("password")}
+                </dt>
                 <dd><code>{AP_PASS}</code></dd>
               </div>
               <div>
-                <dt class="text-[rgb(var(--color-text-muted))]">{t("setupPage")}</dt>
+                <dt class="text-[rgb(var(--color-text-muted))]">
+                  {t("setupPage")}
+                </dt>
                 <dd><code>http://10.0.0.1</code></dd>
               </div>
             </dl>
