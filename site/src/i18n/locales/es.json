@@ -64,7 +64,7 @@
         "maintainer": "Mantenedor",
         "community": "Comunidad"
       },
-      "note": "* Consulta la limitación de grabación indicada arriba."
+      "note": "* HERO 13 Black: el modo siempre aparece como Vídeo y, en modo Foto, el tiempo restante y el formato siguen mostrando valores de vídeo."
     },
     "columns": [
       "Osmo (Nano)",
@@ -74,7 +74,7 @@
     "cameraNotes": [
       "Conexión, telemetría en el OSD, cambio de modo, lectura de resolución/FPS, grabación y foto. Protocolo DUML, sin emparejamiento.",
       "Control total: cambio de modo, lectura de resolución/FPS, grabación y foto. Protocolo R-SDK con DUML para la batería. Emparejamiento por PIN. Probada en la Action 4.",
-      "Cambio de presets, carga por ID y sincronización del reloj desde la hora GPS del controlador de vuelo. Se empareja en la cámara. Grabación y telemetría en el OSD verificadas en una HERO 12; algunas funciones aún sin confirmar."
+      "Cambio de modo, lectura de resolución/FPS, grabación, foto y presets. Protocolo Open GoPro, se empareja en la cámara. Probada en la HERO 12 y la HERO 13."
     ],
     "featureLabels": [
       "Conexión + reconexión automática",
