@@ -64,7 +64,7 @@
         "maintainer": "Mainteneur",
         "community": "Communauté"
       },
-      "note": "* Voir la limitation d'enregistrement indiquée plus haut."
+      "note": "* HERO 13 Black : le mode affiché est toujours Vidéo et, en mode Photo, le temps restant et le format affichent encore des valeurs vidéo."
     },
     "columns": [
       "Osmo (Nano)",
@@ -74,7 +74,7 @@
     "cameraNotes": [
       "Connexion, télémétrie OSD, changement de mode, affichage résolution/FPS, enregistrement et photo. Protocole DUML, aucun appairage nécessaire.",
       "Contrôle complet : changement de mode, affichage résolution/FPS, enregistrement et photo. Protocole R-SDK, avec DUML pour la batterie. Appairage par code PIN. Testée sur l'Action 4.",
-      "Changement de préréglage, chargement par ID et synchronisation de l'horloge sur l'heure GPS du FC. Appairage sur la caméra. Enregistrement et télémétrie OSD vérifiés sur une HERO 12 ; certaines fonctions ne sont pas encore confirmées."
+      "Changement de mode, affichage résolution/FPS, enregistrement, photo et préréglages. Protocole Open GoPro, appairage sur la caméra. Testée sur les HERO 12 et HERO 13."
     ],
     "featureLabels": [
       "Connexion + reconnexion automatique",

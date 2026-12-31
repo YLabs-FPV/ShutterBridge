@@ -67,14 +67,14 @@ Wi-Fi access point and open it in a browser. No app, no drivers.
 | Pairing (accept PIN / bond on the camera)         |  not required   |     ✅ (PIN)     |   ✅ (bond)    |
 | OSD telemetry (record state, battery, SD, timers) |       ✅        |        ✅        |       ✅       |
 | Mode readout (video / photo)                      |       ✅        |        ✅        |       ❌       |
-| Photo / video mode switch                         |       ✅        |        ✅        |       ❓       |
-| Resolution / FPS readout                          |       ✅        |        ✅        |       ❓       |
+| Photo / video mode switch                         |       ✅        |        ✅        |       ✅       |
+| Resolution / FPS readout                          |       ✅        |        ✅        |       ✅       |
 | Start / stop recording (with optional delay)      |       ✅        |        ✅        |       ✅       |
-| Take photo                                        |       ✅        |        ✅        |       ❓       |
-| Preset switching (Video / Photo / Timelapse)      |       ❌        |        ❌        |       ❓       |
+| Take photo                                        |       ✅        |        ✅        |       ✅       |
+| Preset switching (Video / Photo / Timelapse)      |       ❌        |        ❌        |       ✅       |
 | Load preset by ID                                 |       ❌        |        ❌        |       ❓       |
 | Clock sync from FC GPS time                       |       ❌        |        ❌        |       ❓       |
-| Tested on real hardware                           |       ✅        |  ✅ (Action 4)   |  ✅ (HERO 12)  |
+| Tested on real hardware                           |       ✅        |  ✅ (Action 4)   |  ✅ (HERO 12, 13) |
 
 _❓ = supported by the backend but not yet verified on hardware._
 

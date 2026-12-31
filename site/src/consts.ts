@@ -57,11 +57,11 @@ export const FEATURE_SUPPORT: FeatureSupport[] = [
   { osmoNano: "yes", action: "yes", gopro: "yes" }, // Connect + auto-reconnect
   { osmoNano: "yes", action: "yes", gopro: "yes" }, // OSD telemetry
   { osmoNano: "yes", action: "yes", gopro: "no" }, // Mode readout
-  { osmoNano: "yes", action: "yes", gopro: "untested" }, // Photo / video mode switch
-  { osmoNano: "yes", action: "yes", gopro: "untested" }, // Resolution / FPS readout
+  { osmoNano: "yes", action: "yes", gopro: "yes" }, // Photo / video mode switch
+  { osmoNano: "yes", action: "yes", gopro: "yes" }, // Resolution / FPS readout
   { osmoNano: "yes", action: "yes", gopro: "yes" }, // Start / stop recording
-  { osmoNano: "yes", action: "yes", gopro: "untested" }, // Take photo
-  { osmoNano: "no", action: "no", gopro: "untested" }, // Preset switching
+  { osmoNano: "yes", action: "yes", gopro: "yes" }, // Take photo
+  { osmoNano: "no", action: "no", gopro: "yes" }, // Preset switching
   { osmoNano: "no", action: "no", gopro: "untested" }, // Clock sync from FC GPS time
 ];
 
@@ -79,7 +79,7 @@ export const TESTED_ON: TestedCamera[] = [
   {
     camera: "DJI Osmo Nano",
     backend: "Osmo (Nano)",
-    result: "worksLimited",
+    result: "worksFull",
     by: "maintainer",
   },
   {
@@ -92,6 +92,12 @@ export const TESTED_ON: TestedCamera[] = [
     camera: "GoPro (HERO 12 Black)",
     backend: "GoPro",
     result: "worksPartial",
+    by: "community",
+  },
+  {
+    camera: "GoPro (HERO 13 Black)",
+    backend: "GoPro",
+    result: "worksLimited",
     by: "community",
   },
 ];

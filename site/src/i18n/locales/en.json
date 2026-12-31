@@ -64,7 +64,7 @@
         "maintainer": "Maintainer",
         "community": "Community"
       },
-      "note": "* See the recording limitation noted above."
+      "note": "* HERO 13 Black: the mode always reads as Video, and in Photo mode the time left and format still show video values."
     },
     "columns": [
       "Osmo (Nano)",
@@ -74,7 +74,7 @@
     "cameraNotes": [
       "Connect, OSD telemetry, mode switch, resolution/FPS readout, record and photo. DUML protocol, no pairing needed.",
       "Full control: mode switch, resolution/FPS readout, record and photo. R-SDK protocol with DUML for battery. Pairing via PIN. Tested on the Action 4.",
-      "Preset switching, load-by-ID and clock sync from FC GPS time. Bonds on the camera. Recording and OSD telemetry verified on a HERO 12; some features not yet confirmed."
+      "Mode switch, resolution/FPS readout, record, photo and presets. Open GoPro protocol, bonds on the camera. Tested on the HERO 12 and HERO 13."
     ],
     "featureLabels": [
       "Connect + auto-reconnect",
