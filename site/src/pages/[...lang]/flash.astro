@@ -22,18 +22,16 @@ const d = useData(lang);
       </p>
     </div>
 
-    <Admonition type="warning" title={t("flash.warnTitle")}>
-      <p>
-        <strong>{t("flash.warnOnlyStrong")}</strong>
-        {t("flash.warnOnlyRest")}
-      </p>
-      <p class="mt-2">
-        <strong>{t("flash.warnReplaceStrong")}</strong>
-        {t("flash.warnReplaceRest")}
-      </p>
-    </Admonition>
+    <div class="mt-8">
+      <Flasher client:load strings={d<Record<string, string>>("flash.ui")} />
+    </div>
 
-    <Flasher client:load strings={d<Record<string, string>>("flash.ui")} />
+    <p class="mt-4 px-2 text-center text-xs text-[rgb(var(--color-text-muted))]">
+      {t("flash.noteBefore")}
+      <a href={getLocalizedUrl(lang, "/docs/hardware")} class="underline"
+        >{t("flash.noteLink")}</a
+      >{t("flash.noteAfter")}
+    </p>
 
     <Admonition type="info">
       {t("flash.infoBefore")}
