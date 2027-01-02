@@ -11,6 +11,7 @@
 #include "config.h"
 #include "config/Settings.h"
 #include "control/ChannelActions.h"
+#include "control/PresetSwitch.h"
 #include "fc/BetaflightMsp.h"
 #include "net/BfBridge.h"
 #include "net/WebConfig.h"
@@ -18,6 +19,7 @@
 
 static BetaflightMsp  fc(FC_UART, FC_BAUD, FC_RX_PIN, FC_TX_PIN, FC_RC_POLL_MS);
 static ChannelActions actions;
+static PresetSwitch   presets(g_settings);
 static OsdRenderer    osd(fc, g_settings, OSD_UPDATE_MS, OSD_REFRESH_MS);
 static WebConfig      web(g_settings);
 static StatusLed      led(STATUS_LED_PIN, STATUS_LED_RGB, STATUS_LED_ACTIVE_LOW);
@@ -52,6 +54,7 @@ static void applyActions() {
                           (ShutterVideoMode)g_settings.modeSwitchStyle,
                           g_settings.recordStartDelayMs, g_settings.recordStopDelayMs,
                           (OpMode)g_settings.opMode);
+    actions.setReservedAux(g_settings.psAux);
 }
 
 // The camera's BLE stack uses blocking calls (connect, service discovery)
@@ -104,6 +107,8 @@ void setup() {
     applyActions();
     web.attachStatus(&cam->status(), &fc.rc());
     web.attachCamera(cam);
+    web.attachPresets(&presets);
+    osd.attachPresets(&presets);
     web.begin();
     led.begin(boardLedGrb());
 }
@@ -133,11 +138,13 @@ void loop() {
 
     const CameraStatus s = cam->status();  // snapshot (written by the camera task)
     const bool online = cam->isConnected() && s.lastUpdateMs != 0 && (now - s.lastUpdateMs < 2500);
+    presets.update(rc, *cam, online);
     osd.update(s, online);
 
     web.poll(armed);
     if (web.takeDirty()) {
         applyActions();
+        presets.reset();
         applyBleTxPower();
     }
 

@@ -35,8 +35,10 @@ void ChannelActions::update(const RcState& rc, Camera& cam, bool armed) {
         pendingRec_ = REC_NONE;
     }
 
-    // Record-on-arm
-    if (opMode_ == OpMode::RecordOnArm) {
+    // Record-on-arm: arming drives recording; the other AUX functions below keep working
+    // (v0.3.2), only the Shutter channel is ignored
+    const bool recOnArm = opMode_ == OpMode::RecordOnArm;
+    if (recOnArm) {
         if (!armPrimed_) {
             prevArmed_ = armed;
             armPrimed_ = true;
@@ -44,7 +46,6 @@ void ChannelActions::update(const RcState& rc, Camera& cam, bool armed) {
             prevArmed_ = armed;
             scheduleRec(cam, armed);
         }
-        return;
     }
 
     if (!rc.valid)
@@ -53,7 +54,9 @@ void ChannelActions::update(const RcState& rc, Camera& cam, bool armed) {
     bool active[FUNC_COUNT];
     for (int i = 0; i < FUNC_COUNT; i++) {
         const ModeRange& m = modes_[i];
-        if (m.aux == 0) {
+        if (m.aux == 0 || (recOnArm && (Func)i == Func::Shutter) ||
+            (reservedAux_ != 0 && m.aux == reservedAux_ && (Func)i != Func::Shutter) ||
+            (reservedAux_ != 0 && funcIsPreset((Func)i))) {  // preset switch replaces the groups
             active[i] = false;
         } else {
             const uint16_t v = rc.aux(m.aux);

@@ -10,6 +10,7 @@
 
 #include "camera/Camera.h"
 #include "config/Settings.h"
+#include "control/PresetSwitch.h"
 #include "fc/FlightController.h"
 #include "net/ApiTypes.h"
 
@@ -33,6 +34,10 @@ class WebConfig {
 
     void attachCamera(Camera* cam) {
         camera_ = cam;
+    }
+
+    void attachPresets(PresetSwitch* ps) {
+        presets_ = ps;
     }
 
     // True once after the user saves; main consumes it to re-apply runtime config
@@ -60,6 +65,7 @@ class WebConfig {
 
    private:
     void startAp();
+    void setupOta();  // POST /update (firmware upload), only with an OTA partition table
     void stopAp();
     using Handler = ApiReply (WebConfig::*)(const ApiArgs&);
     void defer(AsyncWebServerRequest* r, Handler h);
@@ -86,6 +92,8 @@ class WebConfig {
     AsyncWebServer      server_;
     DNSServer           dns_;  // answers every name with the AP address (captive portal)
     Camera*             camera_       = nullptr;
+    PresetSwitch*       presets_      = nullptr;
+    bool                otaOk_        = false;  // set by the /update upload handler
     const CameraStatus* camStatus_    = nullptr;
     const RcState*      rc_           = nullptr;
     bool                apUp_         = false;

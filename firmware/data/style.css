@@ -663,3 +663,408 @@ button.primary:hover {
   margin: 12px 0;
   text-align: left;
 }
+
+/* ===== v0.3.2: presets + preset switch ===== */
+.btns button.sel {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  font-weight: 600;
+}
+details.adv summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 8px 0;
+}
+.plist {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.prow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  margin: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--secondary);
+}
+.prow.isstart {
+  border-color: var(--ok);
+}
+.prow.ph {
+  border-style: dashed;
+  background: transparent;
+}
+.prow.drag {
+  z-index: 50;
+  opacity: 0.9;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+.prow .grip {
+  cursor: grab;
+  touch-action: none;
+  padding: 4px 6px;
+  color: var(--muted);
+  user-select: none;
+  font-size: 18px;
+}
+.prow .num {
+  color: var(--muted);
+  width: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.prow input.pn {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+.prow input.pi {
+  flex: 0 1 120px;
+  min-width: 0;
+  font-family: ui-monospace, monospace;
+}
+.prow button {
+  padding: 8px 10px;
+}
+.startbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 2px dashed var(--ok);
+  border-radius: 10px;
+  color: var(--muted);
+}
+.startbox.over {
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+}
+.startbox .lbl {
+  font-weight: 600;
+  color: var(--txt);
+}
+.startbox .spill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
+  color: var(--txt);
+}
+.startbox button {
+  margin-left: auto;
+  padding: 6px 10px;
+}
+.posgrid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 8px 0;
+}
+.posgrid span {
+  color: var(--muted);
+}
+.zones {
+  position: relative;
+  display: flex;
+  height: 30px;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 11px;
+}
+.zones .z {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  border-right: 1px solid var(--line);
+}
+.zones .z:last-child {
+  border-right: 0;
+}
+.zones .z.hit {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--txt);
+}
+.zones .mk {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--ok);
+  display: none;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  align-items: center;
+}
+.chips .chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.chips .chip.on {
+  border-color: var(--ok);
+  color: var(--txt);
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+}
+.fwbar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--secondary);
+  overflow: hidden;
+  margin: 8px 0;
+}
+.fwbar > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+}
+
+/* ===== v0.3.2 look (mockup v6) ===== */
+body {
+  font: 14px/1.4 system-ui, sans-serif;
+}
+header {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs {
+  background: none;
+  border: 0;
+  padding: 0;
+  gap: 6px;
+  margin: 10px 0;
+}
+.tab {
+  flex: 0 0 auto;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  color: var(--muted);
+}
+.tab.active {
+  border-color: var(--accent);
+  color: var(--txt);
+  background: none;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.card h2 {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 15px;
+  color: var(--txt);
+  margin: 0 0 10px;
+}
+.stat {
+  background: var(--bg);
+}
+.pill {
+  font-size: 12px;
+  padding: 2px 9px;
+}
+.pill.ok b {
+  color: var(--ok);
+}
+.new {
+  color: var(--accent);
+  font-size: 11px;
+  margin-left: 6px;
+  font-weight: 600;
+}
+.recdot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--rec);
+  margin-right: 5px;
+}
+/* channels */
+.ch,
+.mode {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  background: none;
+}
+.ch.isnew {
+  border-color: var(--accent);
+}
+.chhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.chhead .name {
+  flex: 1;
+  font-weight: 600;
+  min-width: 140px;
+}
+.chhead select {
+  width: auto;
+  min-width: 110px;
+}
+select.full {
+  margin-top: 8px;
+}
+.row2 {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.row2 input {
+  max-width: 110px;
+}
+.posgrid {
+  grid-template-columns: 90px 1fr;
+}
+.zones .z.hit {
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  color: var(--ok);
+}
+.chips .arrow {
+  color: var(--muted);
+  font-size: 12px;
+}
+.chips .chip.on {
+  color: var(--ok);
+  background: none;
+}
+/* preset rows */
+.prow {
+  background: var(--card);
+  border-radius: 8px;
+}
+.sck {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sck input {
+  width: auto;
+  margin: 0;
+}
+.prow.isstart .sck {
+  color: var(--ok);
+}
+.startbox {
+  border: 2px dashed var(--line);
+  min-height: 64px;
+  flex-wrap: wrap;
+  padding: 14px;
+  margin-top: 14px;
+}
+.startbox.filled {
+  border-style: solid;
+  border-color: var(--ok);
+}
+.startbox.over {
+  border-color: var(--ok);
+}
+.startbox .empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+.startbox .spill {
+  background: none;
+  border: 1px solid var(--ok);
+  color: var(--ok);
+  font-weight: 600;
+  padding: 4px 12px;
+}
+.sw {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  color: var(--txt);
+}
+.sw input {
+  width: auto;
+}
+.osdprev {
+  background: #000;
+  border-radius: 10px;
+  height: 150px;
+  position: relative;
+  font: 600 13px monospace;
+  color: #fff;
+  margin-top: 10px;
+  overflow: hidden;
+}
+.osdprev span {
+  position: absolute;
+  text-shadow: 0 0 3px #000;
+}
+.prow {
+  flex-wrap: wrap;
+}
+.prow input.pn {
+  flex: 1 1 110px;
+  min-width: 90px;
+}
+.prow input.pi {
+  flex: 1 1 120px;
+  min-width: 115px;
+}
+#shutterslot .mode {
+  border: 0;
+  padding: 0;
+  margin: 6px 0;
+}
+.curp {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 10px 0;
+}
+.curp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.curp-id {
+  font: 600 15px ui-monospace, monospace;
+}
+.curp-name {
+  color: var(--muted);
+  font-size: 13px;
+}
+.curp-row button {
+  margin-left: auto;
+}
+.hint.err {
+  color: var(--rec);
+  font-weight: 600;
+}
+.ch.conflict {
+  border-color: var(--rec);
+}
