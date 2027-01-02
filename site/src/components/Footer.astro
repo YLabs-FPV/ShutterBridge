@@ -1,5 +1,6 @@
 ---
 import Socials from "./Socials.astro";
+import SimpleAnalyticsBadge from "./SimpleAnalyticsBadge.astro";
 import { AUTHOR } from "../consts";
 
 const year = new Date().getFullYear();
@@ -13,6 +14,7 @@ const year = new Date().getFullYear();
       class="flex flex-col md:flex-row md:justify-between items-center gap-4"
     >
       <div class="text-sm">&copy; {year} {AUTHOR}</div>
+      <SimpleAnalyticsBadge />
       <Socials />
     </div>
   </div>
