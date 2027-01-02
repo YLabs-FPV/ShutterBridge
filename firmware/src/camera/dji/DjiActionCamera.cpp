@@ -253,6 +253,9 @@ bool DjiActionCamera::recordCtrl(uint8_t ctrl) {
     return sendR(0x1D, 0x03, djir::CMD_RESPONSE_OR_NOT, pl, sizeof(pl), seq_++);
 }
 
+bool DjiActionCamera::canRecord() const {
+    return connected_ && awake();
+}
 bool DjiActionCamera::startRecord() {
     return recordCtrl(0x00);
 }

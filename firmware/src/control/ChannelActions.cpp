@@ -18,23 +18,40 @@ void ChannelActions::loadFromModes(const ModeRange* modes, ShutterVideoMode svm,
 }
 
 void ChannelActions::scheduleRec(Camera& cam, bool start) {
-    const uint16_t delay = start ? startDelayMs_ : stopDelayMs_;
-    if (delay == 0) {
-        start ? cam.startRecord() : cam.stopRecord();
+    // One slot: the newest command replaces a queued one. A start that cancels a queued stop
+    // finds the camera still recording, so it must not send a second start
+    startIfIdle_ = start && pendingRec_ == REC_STOP;
+    pendingRec_  = start ? REC_START : REC_STOP;
+    pendingAtMs_ = millis() + (start ? startDelayMs_ : stopDelayMs_);
+    runPending(cam);
+}
+
+void ChannelActions::runPending(Camera& cam) {
+    const uint32_t now = millis();
+    if (pendingRec_ == REC_NONE || (int32_t)(now - pendingAtMs_) < 0)
+        return;
+
+    if (pendingRec_ == REC_STOP) {
+        cam.stopRecord();
+        pendingRec_ = REC_NONE;
         return;
     }
-    pendingRec_  = start ? REC_START : REC_STOP;
-    pendingAtMs_ = millis() + delay;
+
+    // Record-on-arm holds the start until the camera can take it; disarming replaces it
+    const bool hold = opMode_ == OpMode::RecordOnArm;
+    if (hold && !cam.canRecord()) {
+        startIfIdle_ = true;
+        return;
+    }
+    if ((startIfIdle_ && cam.status().isRecording()) || cam.startRecord() || !hold) {
+        pendingRec_ = REC_NONE;
+        return;
+    }
+    startIfIdle_ = true;
+    pendingAtMs_ = now + kStartRetryMs;
 }
 
 void ChannelActions::update(const RcState& rc, Camera& cam, bool armed) {
-    const uint32_t now = millis();
-
-    if (pendingRec_ != REC_NONE && (int32_t)(now - pendingAtMs_) >= 0) {
-        (pendingRec_ == REC_START) ? cam.startRecord() : cam.stopRecord();
-        pendingRec_ = REC_NONE;
-    }
-
     // Record-on-arm
     if (opMode_ == OpMode::RecordOnArm) {
         if (!armPrimed_) {
@@ -44,9 +61,11 @@ void ChannelActions::update(const RcState& rc, Camera& cam, bool armed) {
             prevArmed_ = armed;
             scheduleRec(cam, armed);
         }
+        runPending(cam);
         return;
     }
 
+    runPending(cam);
     if (!rc.valid)
         return;
 

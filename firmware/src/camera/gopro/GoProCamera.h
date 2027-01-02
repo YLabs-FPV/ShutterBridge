@@ -20,6 +20,9 @@ class GoProCamera : public Camera {
     bool startRecord() override;
     bool stopRecord() override;
     bool takePhoto() override;
+    bool canRecord() const override {
+        return connected_ && systemReady_;
+    }
 
     bool supportsPresets() const override {
         return true;
